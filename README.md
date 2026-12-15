@@ -2,7 +2,7 @@
 
 An interactive 3D model of a technology cooling system. Follow coolant from two CDUs to eight racks and back. Open equipment to inspect the flow paths, isolate a rack in the demonstration, or separate a processor and cold plate to see how heat enters the coolant.
 
-**[Open the interactive 3D model](https://tcs-explorer-63a1.th3troy.chatgpt.site)**
+**[Open the interactive 3D model](https://austintsutterfield-lang.github.io/tcs-explorer/)**
 
 Select a **+** to look inside. Try an IT rack, open a cold plate, then choose **Heat path** to separate the layers.
 
@@ -43,6 +43,8 @@ node scripts/test.mjs
 ```
 
 This creates `build/TCS-Explorer.html` and checks that the embedded modules, fonts and third-party notices match the source. It also checks the cutaway definitions and interactive component markers.
+
+GitHub Pages serves `docs/index.html` from `main`. To refresh the site, copy the tested `build/TCS-Explorer.html` to `docs/index.html` and commit the updated file.
 
 ### Windows x64
 
