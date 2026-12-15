@@ -69,7 +69,8 @@ function detailView(id){
    p={spot:[x,2.075,z+Math.sign(z)*.42],span:4.61,el:.158,yaw:z>0?-.20:Math.PI-.20}
  }
  const mobile=onMobile(),box=panel.getBoundingClientRect()
- const available=mobile?W:box.left,upper=mobile?57:0,lower=mobile?box.top:H-67
+ const controls=$('controls').getBoundingClientRect()
+ const available=mobile?W:box.left,upper=mobile?controls.bottom+4:0,lower=mobile?box.top:controls.top-2
  const aw=Math.max(available-20,120),ah=Math.max(lower-upper-14,92)
  let scale=Math.min(aw,ah)/p.span
  if(['supply','return'].includes(id))scale=Math.min(aw/p.span,ah/(id==='return'?5.77:4.25))
@@ -272,13 +273,26 @@ function sceneState(animate=false){
  }
  request(false)
 }
-function populate(){
+function populate(slot=-1){
  const p=parts[chosen],desc=description(p,low)
  const open=unit&&p.kind==='cdu'
  const viewingInside=document.body.classList.contains('inspect')
  $('overview').hidden=viewingInside
  $('actions').prepend($('cabinet'))
  $('name').textContent=open?'Inside CDU '+unit:p.vessel?parts[p.vessel].name+' drain':p.name
+ // On touch screens the pointer can't remain over a marker to identify
+ // which rack, pump or header the current view belongs to.
+ let location=''
+ if(!isolated&&!open){
+   if(p.unit)location='CDU '+p.unit+(p.kind==='pump'&&slot>=0?' · Pump P'+(slot+1):'')
+   else if(p.kind==='cdu')location='CDU '+chosen.at(-1)
+   else if(p.kind!=='rack'&&rackKinds.includes(p.kind)){
+     location='Rack '+chosen.slice(-2)+(p.kind==='plate'&&slot>=0?' · Plate '+(slot+1):'')
+   }else if(p.header)location=parts[p.header].name
+   else if(chosen==='vent-a')location='Air separator'
+ }
+ $('location').hidden=!location
+ $('location').textContent=location
  const title=chosen==='vent-a'?'automatic vent':openings[p.kind]
  $('cabinet').title=''
  $('cabinet').hidden=!(p.kind==='cdu'||p.unit||title)
@@ -376,7 +390,7 @@ function openSection(id,parent='',slot=-1){
  document.body.classList.add('inspect')
  panel.classList.add('cut-info')
  $('copy').setAttribute('aria-live','off')
- populate()
+ populate(slot)
  $('middle').append($('cabinet'))
  $('cabinet').textContent=parent?'Back':'Overview'
  $('cabinet').title=parent?'Back to '+parts[parent].name.toLowerCase():('View '+p.name.toLowerCase()+' in the system')
@@ -513,7 +527,7 @@ function hideTip(){
 }
 function hoverAt(){
  hoverFrame=0
- if(!hoverEvent||animation||gliding||pointers.size||menu||hoverEvent.target.closest('.pin'))return
+ if(!hoverEvent||animation||gliding||pointers.size||menu||panel.classList.contains('reading')||hoverEvent.target.closest('.pin'))return
  const {clientX:x,clientY:y}=hoverEvent,id=pick(x,y)
  if(hover!==id){
    hover=id
@@ -563,7 +577,7 @@ stage.addEventListener('pointermove',e=>{
   return
  }
  const [x,y]=pointers.get(e.pointerId),dx=e.clientX-x,dy=e.clientY-y
- if(!moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<4)return
+ if(!moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<(e.pointerType==='touch'?9:4))return
  if(!moved)stage.classList.add('dragging')
  moved=true
  interrupt()

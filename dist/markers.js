@@ -4,6 +4,8 @@ import {innerPoints} from './points.js'
 
 const point=a=>new Vector3(...a)
 const pins=document.getElementById('pins')
+const touchView=matchMedia('(max-width:960px), (any-pointer:coarse)')
+const controls=document.getElementById('controls')
 const cache=new Map()
 const eye=new Vector3(),screen=new Vector3()
 let current=[],mode=''
@@ -77,11 +79,11 @@ export function systemMarkers(parts,activate,group){
      add(outer,id,[x,1.63,z],'Open CDU '+k)
      const local=(name,d,h,u,l,dx=0,dy=0,suffix='')=>{
        const key=name+k
-       add(inside[k],key,[x+d,h,z+u],l,dx,dy,key+suffix)
+       add(inside[k],key,[x+d,h,z+u],l,dx,dy,key+suffix,suffix?Number(suffix)-1:-1)
      }
      local('filter',-.586,1.61,-.594,'Inspect return strainer',-14,1)
-     local('control',-.57,1.926,-.343,'Inspect CDU controller',13,-1)
      local('hx',-.486,1.93,.288,'Open plate heat exchanger')
+     local('control',-.57,1.926,-.343,'Inspect CDU controller',13,-1)
      local('facility',-.701,2.16,.987,'Inspect facility water connections',0,0)
      local('pump',-.52,.77,-.277,'Open pump P1',-15,-9,'1')
      local('pump',-.52,.77,.36,'Open pump P2',15,-9,'2')
@@ -125,10 +127,12 @@ export function systemMarkers(parts,activate,group){
      (p.kind==='branch'&&b.id==='ev'+row)||(p.kind==='train'&&b.id==='cdu'+chosen.at(-1))||
      (p.kind==='air'&&b.id==='vent-a')||(p.kind==='return'&&b.id==='air')||
      parts[b.id].header===chosen||parts[b.id].vessel===chosen||((p.kind==='supply'||p.kind==='return')&&b.id==='bypass'))
-   const r=chosen&&!mobile?box.left:w,bottom=chosen&&mobile?box.top:h-66
-   const top=chosen&&mobile?56:0
+   const bar=controls.getBoundingClientRect()
+   const r=chosen&&!mobile?box.left:w,bottom=chosen&&mobile?box.top:bar.top
+   const top=chosen&&mobile?bar.bottom+3:0
    eye.setFromMatrixColumn(camera.matrixWorld,2)
-   paint('system',list,camera,w,h,0,r,top,bottom,'',sight(camera,w),unit?eye.x>-.045:openRack?eye.z*Math.sign(p.spot[2])<.01:false)
+   const active=chosen&&list.filter(pin=>pin.id===chosen).length===1?chosen:''
+   paint('system',list,camera,w,h,0,r,top,bottom,active,sight(camera,w),unit?eye.x>-.045:openRack?eye.z*Math.sign(p.spot[2])<.01:false)
  }
  return layout
 }
@@ -198,6 +202,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
      node.setAttribute('aria-label',scope==='system'?pin.name:pin.jump?'Open low-point drain':'Inspect '+pin.name)
      if(scope!=='system'&&!pin.jump)node.setAttribute('aria-controls','detail-'+pin.id)
      node.dataset.label=pin.name
+     if(scope!=='system')node.setAttribute('aria-describedby','about-'+pin.id)
      node.onclick=pin.action
      node.hidden=true
      node.inert=true
@@ -205,7 +210,8 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
      pins.append(node);cache.set(pin.key,node)
    }
  }
- const compact=w<610,sep=surface?(compact?28:34):(compact?21:24)
+ const compact=w<610,touch=touchView.matches
+ const sep=surface?(compact?28:34):touch?29:24
  const scale=w*camera.zoom/(camera.right-camera.left)
  const seen=[]
  const fittings=[]
@@ -213,7 +219,12 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    screen.copy(pin.p).project(camera)
    fittings.push({pin,x:(1+screen.x)*w/2,y:y0+(1-screen.y)*h/2})
  }
- for(const pin of list){
+ // Reserve the chosen marker first. A neighbouring plus must not obscure
+ // its name during a pan, but the depth tests below still apply.
+ const priority=touch&&active?list.find(pin=>pin.id===active):null
+ const order=priority?[priority,...list.filter(pin=>pin!==priority)]:list
+ let labelRect=null
+ for(const pin of order){
    screen.copy(pin.p).project(camera)
    const node=cache.get(pin.key),sx=(1+screen.x)*w/2,sy=y0+(1-screen.y)*h/2
    const isActive=pin.id===active
@@ -224,6 +235,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    function fit([ox,oy]){
      const dx=ox*d,dy=oy*d,x=sx+dx,y=sy+dy
      if(x<13||x>right-13||y<top+13||y>bottom-13)return 0
+     if(labelRect&&x>labelRect.left-13&&x<labelRect.right+13&&y>labelRect.top-13&&y<labelRect.bottom+13)return 0
      if(seen.some(other=>(other.x-x)**2+(other.y-y)**2<(pin.choices&&other.adaptive?29:gap)**2))return 0
      if(blocked&&blocked(pin.id,x,y))return 0
      // Use the outside of the cluster first. A marker next to the
@@ -264,12 +276,23 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    const tx='translate3d('+x.toFixed(2)+'px,'+y.toFixed(2)+'px,0)'
    if(tx!==node._pos){node.style.transform=tx;node._pos=tx}
    if(skip)continue
-   if(isActive!==node._active&&scope!=='system'&&!pin.jump){
+   if(isActive!==node._active){
      node._active=isActive
-     node.setAttribute('aria-pressed',String(isActive))
+     if(scope!=='system'&&!pin.jump)node.setAttribute('aria-pressed',String(isActive))
+     node.classList.toggle('named',isActive)
+     if(scope==='system')node.dataset.label=isActive&&touch?document.getElementById('name').textContent:pin.name
    }
-   const side=x<135?'left':x>right-135?'right':''
+   const side=x<Math.min(135,right/2)?'left':x>right-135?'right':''
    if(node.dataset.side!==side)node.dataset.side=side
-   node.classList.toggle('below',y<top+53)
+   const below=y<top+61
+   node.classList.toggle('below',below)
+   if(pin===priority){
+     // Clamp the callout to the usable model area, also in landscape.
+     const width=Math.min(right-16,236,Math.ceil(node.dataset.label.length*7.8+27))
+     const left=Math.max(8,Math.min(right-8-width,x-width/2))
+     node.style.setProperty('--label-x',(left+width/2-x).toFixed(2)+'px')
+     node.style.setProperty('--label-max',Math.min(236,2*Math.min(left+width/2-5,right-left-width/2-5))+'px')
+     labelRect={left,right:left+width,top:y+(below?20:-55),bottom:y+(below?55:-20)}
+   }
  }
 }

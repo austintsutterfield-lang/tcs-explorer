@@ -1,5 +1,5 @@
 import * as T from './three.js'
-import {ease} from './travel.js'
+import {ease,panelChange} from './travel.js'
 import {guides} from './guides.js'
 import {innerPoints} from './points.js'
 import {renderer} from './graphics.js'
@@ -17,6 +17,7 @@ import {coldPlate} from './coldplate.js'
 const builders={plate:coldPlate,bypass,drain,buffer,exp:expansion,air:separator,vent,ev:energy,pump,hx:exchanger}
 const $=id=>document.getElementById(id)
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+const compact=matchMedia('(max-width:960px), (any-pointer:coarse)')
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export const openings={plate:'cold plate',bypass:'minimum-flow bypass valve',drain:'low-point drain',buffer:'buffer tank',exp:'expansion tank',vent:'high-point vent',air:'air separator',ev:'Energy Valve',pump:'pump',hx:'plate heat exchanger'}
 
@@ -33,7 +34,9 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
  const cam=new T.OrthographicCamera(-1,1,1,-1,.02,80)
  let rect,spin=yaw,tilt=el,zoom=1,px=0,py=0,dirty=true,position=0,pose=[yaw,el,1,0,0],moving=false
  let flight=null,savedPose=null,navText
- let selected='',buttons={},prevTime=0
+ let selected='',buttons={},prevTime=0,reading=false,overviewScroll=0
+ const panel=$('panel'),copy=$('copy'),allParts=$('allParts'),partName=$('partName')
+ allParts.onclick=()=>focus('')
  const ports=$('ports'),trace=$('trace'),modes=$('traceModes')
  let circuit=''
  const isPlate=kind==='plate'
@@ -75,6 +78,11 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
  }
  function showCircuit(id){
    if(!isolate)return
+   if(compact.matches){
+     if(id!==selected)focus(id)
+     else traceCircuit(id)
+     return
+   }
    if(selected)focus('')
    traceCircuit(id)
  }
@@ -101,13 +109,30 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
      node.classList.toggle('muted',!!circuit&&id!==circuit)
    })
  }
- function resize(w,h,mobile,panel){
+ function resize(w,h,mobile,box,reframe=false){
+   // Re-evaluate on rotation, including phone landscape and split view.
+   if(!reframe&&reading!==!!(selected&&compact.matches)){
+     setReading()
+     box=panel.getBoundingClientRect()
+   }
    const top=mobile?Math.max(56,$('controls').getBoundingClientRect().bottom+4):0
-   const bottom=mobile?panel.top-2:$('controls').getBoundingClientRect().top-1
-   const width=mobile?w:panel.left,height=Math.max(80,bottom-top)
+   const bottom=mobile?box.top-2:$('controls').getBoundingClientRect().top-1
+   const width=mobile?w:box.left,height=Math.max(80,bottom-top)
    const margin=tags.length&&width>660&&height>390?128:0
    const size=Math.min(width-margin,height)
-   rect={x:0,y:top,w:width,h:height,size,margin}
+   if(rect){
+     // A shorter description panel frees up space for the model. Preserve
+     // the displayed projection for frame one, then fly into the new frame.
+     if(reframe){
+       pose[2]*=rect.size/size
+       pose[4]+=rect.y-top+(rect.h-height)/2
+     }else{
+       const ratio=size/rect.size
+       px*=ratio;py*=ratio
+       if(savedPose){savedPose[3]*=ratio;savedPose[4]*=ratio}
+     }
+   }
+   rect={x:0,y:top,w:width,h:height,size,margin,mobile,screenW:w,screenH:h}
    Object.assign(canvas.style,{left:'0px',top:top+'px',width:width+'px',height:height+'px'})
    pan(0,0)
  }
@@ -128,16 +153,15 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
      savedPose=null
      return
    }
-   if(!savedPose)savedPose=[...pose]
    const [yaw0,el0]=pose,wide=kind==='hx'&&['primary','secondary','heat'].includes(id)
-   const mag=Math.max(isPlate?(['channels','fins'].includes(id)?1.56:1.38):wide?1.08:1.34,savedPose[2])
+   const mag=Math.max(isPlate?(['channels','fins'].includes(id)?1.56:1.38):wide?(reading?1:1.08):1.34,savedPose[2])
    const point=new T.Vector3(...(isPlate?positionOf(id,innerPoints[kind][id],Number(separate)):innerPoints[kind][id]))
    const angle=isPlate?clamp(yaw0,-.42,.42):yaw0
    const tiltTo=!isPlate?el0:id==='tim'?.36:['chip','base'].includes(id)?.255:separate?.55:.94
    const right=new T.Vector3(Math.cos(angle),0,-Math.sin(angle))
    const up=new T.Vector3(-Math.sin(angle)*Math.sin(tiltTo),Math.cos(tiltTo),-Math.cos(angle)*Math.sin(tiltTo))
    const scale=rect.size*mag/span
-   const toward=wide?.22:isPlate?.69:.76
+   const toward=wide?(reading?0:.22):isPlate?.69:.76
    flyTo([angle,tiltTo,mag,-point.dot(right)*scale*toward,point.dot(up)*scale*toward])
  }
  function magnify(f,x,y){
@@ -231,10 +255,19 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    if(level>0)draw(cam,run||moving||level<1)
    if(refresh&&!retired&&level>.88){placeTags();markers(cam,rect,selected,locate)}
  }
+ function setReading(){
+   reading=!!(selected&&compact.matches)
+   panel.classList.toggle('reading',reading)
+   partName.hidden=allParts.hidden=!reading
+   partName.textContent=reading?labels[selected][0]:''
+   if(reading)partName.setAttribute('aria-describedby','about-'+selected)
+   else partName.removeAttribute('aria-describedby')
+ }
  function focus(id){
+   const wasReading=reading
+   const finishPanel=compact.matches?panelChange(panel):null
+   if(!selected&&id)overviewScroll=copy.scrollTop
    selected=selected===id?'':id
-   if(isPlate&&selected==='tim'&&!separate)savedPose=layerPose(true)
-   framePart(selected)
    if(!navText)navText=[$('previous').textContent,$('next').textContent]
    $('previous').textContent=selected?'Previous part':navText[0]
    $('next').textContent=selected?'Next part':navText[1]
@@ -245,7 +278,19 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
      })
    }else root.traverse(m=>{if(m.isMesh)m.userData.wash=selected&&m.userData.id!==selected?.54:0})
    for(const key in buttons)buttons[key].setAttribute('aria-pressed',String(selected===key))
+   if(isPlate&&selected==='tim'&&!separate)savedPose=layerPose(true)
+   if(selected&&!savedPose)savedPose=[...pose]
+   setReading()
+   if((wasReading||reading)&&rect.mobile){
+     resize(rect.screenW,rect.screenH,true,panel.getBoundingClientRect(),true)
+   }
+   framePart(selected)
+   finishPanel?.()
    dirty=true
+   if(wasReading||reading){
+     copy.scrollTop=reading?0:overviewScroll
+     return
+   }
    if(!selected)return
    // Only a deliberate selection can move the reading pane, and only
    // when its definition is outside the current reading window.
@@ -278,12 +323,13 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
      }
      btn.append(swatches)
    }
-   btn.onclick=()=>focus(id)
+   btn.onclick=()=>{if(!reading)focus(id)}
    line.append(btn)
    const child=kind==='air'&&id==='vent'?'vent-a':id==='drain'?vesselDrain:''
    if(child){
      const jump=document.createElement('button')
      jump.textContent='Open'
+     jump.dataset.component=child==='vent-a'?'vent':'drain'
      jump.setAttribute('aria-label',child==='vent-a'?'Open automatic vent':'Open low-point drain')
      jump.className='jump';jump.onclick=()=>openChild(child)
      line.className='nested'
@@ -295,6 +341,9 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
  function detach(closing=false){
    if(retired)return
    retired=true
+   selected=''
+   setReading()
+   allParts.onclick=null
    // Keep the text in place until the panel has faded completely.
    const clear=()=>{
      $('mechanism').hidden=trace.hidden=true

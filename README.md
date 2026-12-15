@@ -21,12 +21,15 @@ The Windows build is portable and unsigned. Use the HTML version if company poli
 
 | Action | Control |
 | --- | --- |
-| Orbit, zoom and pan | Drag, scroll, Shift-drag |
+| Orbit, zoom and pan with a mouse | Drag, scroll, Shift-drag |
+| Orbit, zoom and pan on touchscreens | Drag with one finger, pinch, drag with two fingers |
 | Inspect equipment | Select it or open the Parts menu |
 | Open a cutaway or inspect an internal part | Select a plus sign |
 | Step through components | Previous and Next, or left and right arrow keys |
 | Return | Use the rack or CDU button, or press Escape |
 | Pause the animation | Use the playback control |
+
+On a phone, tap **+** inside a cutaway to see the part name beside the model and its explanation in the panel. **Previous part** and **Next part** step through the internals. Tap **All parts** to return to the list.
 
 Try **IT rack**, **Cold plate**, then **Heat path**. For the two coolant circuits, open a **CDU**, then its **plate heat exchanger**. Rack isolation is a manually selected example. Equipment geometry, flow markings and heat paths are illustrative.
 

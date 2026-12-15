@@ -37,7 +37,11 @@
 </section>
 <section id="panel" aria-label="Component details" hidden>
 <header>
+<div class="title">
+<span id="location" hidden></span>
 <h1 id="name"></h1>
+<h2 id="partName" aria-live="polite" aria-atomic="true" hidden></h2>
+</div>
 <button class="x" id="close" title="Return to full system" aria-label="Close details">×</button>
 </header>
 <div id="copy" aria-live="polite" tabindex="0" aria-labelledby="name">
@@ -73,7 +77,7 @@
 </div>
 <div id="foot" class="row">
 <button id="previous">Previous</button>
-<div id="middle"></div>
+<div id="middle"><button id="allParts" hidden>All parts</button></div>
 <button id="next">Next</button>
 </div>
 </section>
