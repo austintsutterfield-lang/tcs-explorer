@@ -26,7 +26,8 @@ The Windows build is portable and unsigned. Use the HTML version if company poli
 | Inspect equipment | Select it or open the Parts menu |
 | Open a cutaway or inspect an internal part | Select a plus sign |
 | Step through components | Previous and Next, or left and right arrow keys |
-| Return | Use the rack or CDU button, or press Escape |
+| Go back one level | Select **Back** in the top left. From an internal part, this returns to the whole cutaway. |
+| Return to the system | Select **×** in the details panel. |
 | Pause the animation | Use the playback control |
 
 On a phone, tap **+** inside a cutaway to see the part name beside the model and its explanation in the panel. **Previous part** and **Next part** step through the internals. Tap **All parts** to return to the list.

@@ -25,6 +25,8 @@ const systemLabel=stage.getAttribute('aria-label')
 const world=$('world')
 let outgoing=null,cutLevel=0,oldLevel=0,worldLevel=1,overview=null,highlight=''
 let cut=null,cutParent='',sectionRack='A1',ventChoice='vent-r',plateIndex=-1
+const trail=[]
+let sectionSlot=-1
 let autoFit=true,unit='',field={spans:[],ends:[]}
 const layout=systemMarkers(parts,activateMarker,group)
 const names={cdu:'CDU',train:'CDU train',rack:'IT rack'}
@@ -363,25 +365,55 @@ function reveal(){
      {duration:275,easing:'cubic-bezier(.18,.72,.26,1)'})
  }
 }
-function remember(){
+// Store only view data. The outgoing cutaway and its renderer are disposed
+// as usual. Returning to an ancestor also unwinds explicit parent links.
+function remember(id,mode,returning){
+ $('back').hidden=false
  if(!chosen&&!overview){
    const v=shown||view
    overview={...v,target:v.target.clone(),autoFit}
  }
  if(highlight)choosePath('')
+ if(!chosen||returning)return
+ const current=cut?'cut':chosen==='cdu'+unit?'cabinet':'overview'
+ if(chosen===id&&current===mode)return
+ const ancestor=trail.findIndex(page=>page.id===id&&page.mode===mode)
+ if(ancestor>=0){trail.length=ancestor;return}
+ const v=animation?.end||view
+ trail.push({id:chosen,mode:current,scroll:$('copy').scrollTop,low,isolated,
+   sectionRack,ventChoice,parent:cutParent,slot:sectionSlot,inside:cut?.snapshot(),
+   camera:cut?null:{...v,target:v.target.clone()},width:W,height:H})
 }
+function goBack(){
+ if(!chosen)return
+ toggleMenu(false);hideTip()
+ // Stepping through internal parts stays at the same level.
+ if(cut?.leavePart())return
+ if(isolated){$('isolate').click();return}
+ if(low){$('demo').click();return}
+ const page=trail.pop()
+ if(!page){
+   select('')
+   stage.focus({preventScroll:true})
+   return
+ }
+ sectionRack=page.sectionRack;ventChoice=page.ventChoice
+ if(page.inside)openSection(page.id,page.parent,page.slot,page)
+ else select(page.id,page.mode==='cabinet',false,page)
+}
+$('back').onclick=goBack
 function closeSection(){
  if(cutParent)openSection(cutParent)
  else select(chosen)
 }
-function openSection(id,parent='',slot=-1){
+function openSection(id,parent='',slot=-1,returning=null){
  const finishPanel=panelChange(panel)
- remember()
+ remember(id,'cut',returning)
  panel.hidden=false;panel.inert=false;document.body.classList.add('detail')
  clearMarkers()
  toggleMenu(false);hideTip();hoverEvent=null;hover=''
  if(cut)endSection()
- cutParent=parent
+ cutParent=parent;sectionSlot=slot
  const p=parts[id]
  unit=p.unit||'';chosen=id;low=false;isolated=''
  plateIndex=p.kind==='plate'?slot:-1
@@ -412,20 +444,21 @@ function openSection(id,parent='',slot=-1){
  sceneState(true)
  moveTo(detailView(id))
  cut.resize(W,H,onMobile(),panel.getBoundingClientRect())
+ if(returning)cut.restore(returning.inside)
  play(cut.playing)
  cut.tick(performance.now(),cutLevel);finishPanel();reveal()
- $('copy').scrollTop=0
+ $('copy').scrollTop=returning?.scroll??0
 }
-function select(id,keep=false,reset=false){
+function select(id,keep=false,reset=false,returning=null){
  const finishPanel=panelChange(panel)
- if(id)remember()
+ if(id)remember(id,keep&&parts[id].kind==='cdu'?'cabinet':'overview',returning)
  else if(highlight)choosePath('')
  const restore=id||reset?null:overview
- if(!id)overview=null
+ if(!id){overview=null;trail.length=0;$('back').hidden=true}
  if(cut)endSection(!id)
  toggleMenu(false)
  hover='';hideTip()
- chosen=id;autoFit=!id&&(restore?.autoFit??true);low=false;isolated=''
+ chosen=id;autoFit=!id&&(restore?.autoFit??true);low=returning?.low??false;isolated=returning?.isolated??''
  unit=parts[id]?.unit||(keep&&parts[id]?.kind==='cdu'?id.slice(-1):'')
  panel.hidden=!id;panel.inert=!id;document.body.classList.toggle('detail',!!id)
  if(id){
@@ -435,8 +468,10 @@ function select(id,keep=false,reset=false){
    populate()
  }else for(const el of $('items').children)el.removeAttribute('aria-current')
  sceneState(true)
- moveTo(id?detailView(id):restore||homeView())
+ const cameraFits=returning&&returning.width===W&&returning.height===H
+ moveTo(cameraFits?returning.camera:id?detailView(id):restore||homeView())
  finishPanel();reveal()
+ if(returning)$('copy').scrollTop=returning.scroll
 }
 $('backUnit').onclick=()=>unit?select('cdu'+unit,true):select('rack'+chosen.slice(-2))
 $('isolate').onclick=()=>{

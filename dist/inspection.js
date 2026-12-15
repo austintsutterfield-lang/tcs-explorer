@@ -263,9 +263,9 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    if(reading)partName.setAttribute('aria-describedby','about-'+selected)
    else partName.removeAttribute('aria-describedby')
  }
- function focus(id){
+ function focus(id,restoring=false){
    const wasReading=reading
-   const finishPanel=compact.matches?panelChange(panel):null
+   const finishPanel=compact.matches&&!restoring?panelChange(panel):null
    if(!selected&&id)overviewScroll=copy.scrollTop
    selected=selected===id?'':id
    if(!navText)navText=[$('previous').textContent,$('next').textContent]
@@ -287,6 +287,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    framePart(selected)
    finishPanel?.()
    dirty=true
+   if(restoring)return
    if(wasReading||reading){
      copy.scrollTop=reading?0:overviewScroll
      return
@@ -371,5 +372,31 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    focus(order[(order.indexOf(selected)+n+order.length)%order.length])
    return true
  }
- return {step,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run}}
+ function leavePart(){
+   if(!selected)return false
+   focus('')
+   copy.scrollTop=overviewScroll
+   return true
+ }
+ function snapshot(){
+   return {selected,overviewScroll,circuit,separate,position,run,size:rect.size,
+     pose:[spin,tilt,zoom,px,py],savedPose:savedPose?.slice()}
+ }
+ function restore(state){
+   if(isPlate){
+     layerPose(state.separate)
+     spread=Number(state.separate);lift=null
+   }
+   if(state.selected)focus(state.selected,true)
+   else if(isolate)traceCircuit(state.circuit)
+   const ratio=rect.size/state.size
+   const scaled=([a,b,z,x,y])=>[a,b,z,x*ratio,y*ratio]
+   savedPose=state.savedPose?scaled(state.savedPose):null
+   pose=scaled(state.pose)
+   ;[spin,tilt,zoom,px,py]=pose
+   overviewScroll=state.overviewScroll
+   position=state.position;run=state.run
+   flight=null;dirty=true
+ }
+ return {step,leavePart,snapshot,restore,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run}}
 }

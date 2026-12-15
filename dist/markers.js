@@ -6,6 +6,7 @@ const point=a=>new Vector3(...a)
 const pins=document.getElementById('pins')
 const touchView=matchMedia('(max-width:960px), (any-pointer:coarse)')
 const controls=document.getElementById('controls')
+const back=document.getElementById('back')
 const cache=new Map()
 const eye=new Vector3(),screen=new Vector3()
 let current=[],mode=''
@@ -222,6 +223,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
  // Reserve the chosen marker first. A neighbouring plus must not obscure
  // its name during a pan, but the depth tests below still apply.
  const priority=touch&&active?list.find(pin=>pin.id===active):null
+ const corner=back.hidden?null:back.getBoundingClientRect()
  const order=priority?[priority,...list.filter(pin=>pin!==priority)]:list
  let labelRect=null
  for(const pin of order){
@@ -235,6 +237,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    function fit([ox,oy]){
      const dx=ox*d,dy=oy*d,x=sx+dx,y=sy+dy
      if(x<13||x>right-13||y<top+13||y>bottom-13)return 0
+     if(corner&&x<corner.right+15&&y<corner.bottom+15)return 0
      if(labelRect&&x>labelRect.left-13&&x<labelRect.right+13&&y>labelRect.top-13&&y<labelRect.bottom+13)return 0
      if(seen.some(other=>(other.x-x)**2+(other.y-y)**2<(pin.choices&&other.adaptive?29:gap)**2))return 0
      if(blocked&&blocked(pin.id,x,y))return 0
@@ -284,7 +287,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    }
    const side=x<Math.min(135,right/2)?'left':x>right-135?'right':''
    if(node.dataset.side!==side)node.dataset.side=side
-   const below=y<top+61
+   const below=y<top+61||!!(corner&&x<corner.right+130&&y<corner.bottom+57&&top<corner.bottom)
    node.classList.toggle('below',below)
    if(pin===priority){
      // Clamp the callout to the usable model area, also in landscape.
