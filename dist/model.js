@@ -142,7 +142,7 @@ const rackXs=[.62,1.82,3.02,4.22]
 const yS=4.60,yR=5.28,zS=-.42,zR=.42
 const AS=-.747,dropX=-1.60,BT=-2.81,stationZ=zR,rx=-5.16,endZ=2.39
 // The far-end crossover is shut at design demand.
-part('supply','TCS-S','Supply header',[-.23,yS,zS],12.43,-.22,.286)
+part('supply','TCS-S','Supply header',[-.23,yS,zS],12.43,-.22,1.055)
 pipe([[-5.98,yS,zS],[5.54,yS,zS]],.146,blue,true,.24,'supply')
 for(const x of [-5.62,-3.04,-.02,2.47,5.03])coupling(V(x,yS,zS),X,.146,x<0||x>5)
 // The combined rack flow enters the separator on the straight high return.
@@ -168,6 +168,8 @@ layer='open';box(5.77,yR+.564,0,.022,.008,.089,light)
 layer=''
 vent('vent-s','AV-01',5.30,yS+.108,zS)
 vent('vent-r','AV-02',5.30,yR+.108,zR)
+parts['vent-s'].header='supply'
+parts['vent-r'].header='return'
 parts['vent-s'].yaw=2.68
 // Two pumps / heat exchangers packaged in separate cabinets, on common headers.
 for(const [i,z] of [1.82,-1.82].entries()){
@@ -234,6 +236,7 @@ for(const z of [-1.26,.873,2.198])coupling(V(rx,yR,z),Z,.146,true)
 for(const h of [2.865,4.762])coupling(V(BT,h,stationZ),Y,.146,true)
 coupling(V(-3.61,yR,stationZ),X,.146)
 vent('vent-c','AV-04',rx,yR+.109,-2.02)
+parts['vent-c'].header='cdureturn'
 parts['vent-c'].yaw=-2.30
 part('buffer','BT-01','Buffer tank',[BT,1.42,stationZ],4.38,.44,.242)
 {

@@ -12,36 +12,63 @@ let current=[],mode=''
 const radius={cdu:.68,rack:.42,buffer:.355,exp:.30,air:.21,bypass:.097,
  drain:.054,vent:.078,ev:.093,shut:.066,rshut:.066,rrope:.032,crope:.041,filter:.067,pump:.132,control:.119,hx:.21,facility:.036,plate:.032}
 const cross=[[0,0],[-1,0],[1,0],[0,1],[0,-1]]
-const ring=Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/4),Math.sin(i*Math.PI/4)])
-function clearView(surface,pin,scale,dx,dy,edge,visible){
- const {p,id,kind}=pin
- // Piping within a CDU or rack can share its owner's selectable ID.
- const own=hit=>hit?.id===id&&(!hit.route||kind==='facility')
- if(!own(surface(p,0,0)))return false
+const circle=n=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n),Math.sin(i*2*Math.PI/n)])
+const ring=circle(8),rim=circle(16)
+// Piping within a CDU or rack can share its owner's selectable ID.
+const owns=(pin,hit)=>hit?.id===pin.id&&(!hit.route||pin.kind==='facility')
+function visibleBody(surface,pin,scale,visible){
+ const {p,kind}=pin
+ if(!owns(pin,surface(p,0,0)))return false
  const r=radius[kind]*scale
  const required=visible?5:6
  let count=0
- for(const [x,y] of ring)if(own(surface(p,x*r,y*r)))count++
- if(count<required)return false
+ for(const [x,y] of ring)if(owns(pin,surface(p,x*r,y*r)))count++
+ return count>=required
+}
+function clearSpot(surface,pin,dx,dy,edge){
+ const {p,choices}=pin
  // Check the actual circle too, including its offset from the device.
  // Leave a small margin for the pixel grid at the edge of a fitting.
  if(dx||dy){
    for(const [a,b] of cross){
      const center=surface(p,dx+a,dy+b)
-     if(center&&!own(center))return false
+     if(center&&!owns(pin,center))return 0
    }
  }
- for(const [x,y] of ring){
+ // Prefer a clear background. In dense views allow the rim (never
+ // the center) to overlap a run well behind the visible valve.
+ let quality=2
+ for(const [x,y] of choices?rim:ring){
    const hit=surface(p,dx+x*edge,dy+y*edge)
-   if(hit&&!own(hit)&&(hit.route||surface.depth>-.02))return false
+   if(!hit||owns(pin,hit))continue
+   if(surface.depth>-.02)return 0
+   if(hit.route){
+     if(!choices||surface.depth>-.35)return 0
+     quality=1
+   }
  }
- return true
+ return quality
+}
+// The end fittings can trade places on screen as the camera orbits.
+// Probe the body once, then look for a free circle near it. Keep the
+// current offset while it fits so small camera movements stay smooth.
+function offsets(dx,dy,wide){
+ const options=[[dx,dy]]
+ for(const r of wide?[27,20,32]:[18,24,13,29]){
+   for(const i of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6]){
+     const a=i*Math.PI/6
+     options.push([Math.sign(dx)*r*Math.cos(a),-r*Math.sin(a)])
+   }
+ }
+ return options
 }
 export function systemMarkers(parts,activate,group){
  const sight=sightLines(group)
  const outer=[],inside={A:[],B:[]},racks={}
  function add(list,id,a,name,dx=0,dy=0,key=id,slot=-1){
-   list.push({id,key,kind:parts[id].kind,p:point(a),name,dx,dy,action:()=>activate(id,slot)})
+   const {kind,header}=parts[id]
+   const choices=(kind==='bypass'||header)?offsets(dx,dy,kind==='bypass'):null
+   list.push({id,key,kind,p:point(a),name,dx,dy,choices,action:()=>activate(id,slot)})
  }
  for(const [id,p] of Object.entries(parts)){
    const [x,y,z]=p.spot
@@ -97,7 +124,7 @@ export function systemMarkers(parts,activate,group){
    else if(p)list=outer.filter(b=>b.id===chosen||
      (p.kind==='branch'&&b.id==='ev'+row)||(p.kind==='train'&&b.id==='cdu'+chosen.at(-1))||
      (p.kind==='air'&&b.id==='vent-a')||(p.kind==='return'&&b.id==='air')||
-     parts[b.id].vessel===chosen||((p.kind==='supply'||p.kind==='return')&&b.id==='bypass'))
+     parts[b.id].header===chosen||parts[b.id].vessel===chosen||((p.kind==='supply'||p.kind==='return')&&b.id==='bypass'))
    const r=chosen&&!mobile?box.left:w,bottom=chosen&&mobile?box.top:h-66
    const top=chosen&&mobile?56:0
    eye.setFromMatrixColumn(camera.matrixWorld,2)
@@ -140,6 +167,28 @@ export function clearMarkers(){
  }
  cache.clear();current=[];mode=''
 }
+function place(choices,previous,fit){
+ const [x,y]=previous
+ const distance=([a,b])=>(x-a)**2+(y-b)**2
+ const nearby=x||y?[...choices].sort((a,b)=>distance(a)-distance(b)):choices
+ let fallback
+ for(const option of nearby){
+   const quality=fit(option)
+   if(quality===2)return option
+   if(quality===1&&!fallback)fallback=option
+ }
+ return fallback||(fit([0,0])?[0,0]:null)
+}
+function moveOffset(node,from,to,d){
+ if(node.hidden||!node.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const a=(from[0]-to[0])*d,b=(from[1]-to[1])*d
+ // Ease small adjustments. Fade in at the new spot on a side
+ // change, rather than sliding the plus across a pipe.
+ node._shift?.cancel()
+ node._shift=node.animate(Math.hypot(a,b)<=15?
+   [{translate:a+'px '+b+'px'},{translate:'0px 0px'}]:
+   [{opacity:0},{opacity:1}],{duration:145,easing:'ease-out'})
+}
 function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blocked){
  if(mode!==scope||list.length!==current.length||list.some((pin,i)=>current[i]!==pin)){
    clearMarkers();mode=scope;current=list
@@ -159,29 +208,59 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
  const compact=w<610,sep=surface?(compact?28:34):(compact?21:24)
  const scale=w*camera.zoom/(camera.right-camera.left)
  const seen=[]
+ const fittings=[]
+ for(const pin of list)if(pin.choices){
+   screen.copy(pin.p).project(camera)
+   fittings.push({pin,x:(1+screen.x)*w/2,y:y0+(1-screen.y)*h/2})
+ }
  for(const pin of list){
    screen.copy(pin.p).project(camera)
    const node=cache.get(pin.key),sx=(1+screen.x)*w/2,sy=y0+(1-screen.y)*h/2
    const isActive=pin.id===active
-   const d=surface?Math.min(compact?.8:1,scale/81):1
-   const dx=(pin.dx||0)*d,dy=(pin.dy||0)*d
-   const x=sx+dx,y=sy+dy
+   const d=surface?Math.min(compact ? .8 : 1,Math.max(pin.choices ? .8 : 0,scale/81)):1
    const gap=sep+(node.hidden&&surface?3:0)
-   let skip=away||sx<0||sx>right||sy<top||sy>bottom||
-     x<13||x>right-13||y<top+13||y>bottom-13||
-     seen.some(other=>(other.x-x)**2+(other.y-y)**2<gap*gap)
-   if(!skip&&blocked)skip=blocked(pin.id,x,y)
+   const edge=compact ? 8.5 : pin.choices ? 9 : 9.5
+   const previous=node._offset||[pin.dx||0,pin.dy||0]
+   function fit([ox,oy]){
+     const dx=ox*d,dy=oy*d,x=sx+dx,y=sy+dy
+     if(x<13||x>right-13||y<top+13||y>bottom-13)return 0
+     if(seen.some(other=>(other.x-x)**2+(other.y-y)**2<(pin.choices&&other.adaptive?29:gap)**2))return 0
+     if(blocked&&blocked(pin.id,x,y))return 0
+     // Use the outside of the cluster first. A marker next to the
+     // wrong valve is hard to interpret when looking down the header.
+     const quality=surface?clearSpot(surface,pin,dx,dy,edge):2
+     if(quality===2&&pin.choices&&fittings.some(other=>other.pin!==pin&&
+       (x-other.x)**2+(y-other.y)**2<Math.min(21**2,dx*dx+dy*dy)))return 1
+     return quality
+   }
+   let skip=away||sx<0||sx>right||sy<top||sy>bottom
    if(!skip&&surface){
      skip=(pin.kind==='rack'||pin.kind==='ev')&&eye.z*Math.sign(pin.p.z)<.20||
-       !clearView(surface,pin,scale,dx,dy,compact?8.5:9.5,!node.hidden)
+       !visibleBody(surface,pin,scale,!node.hidden)
    }
+   let offset=previous
+   if(!skip){
+     // Use a centered plus only as a last resort, and move it off
+     // the actuator again as soon as a side location opens up.
+     const side=previous[0]||previous[1]
+     if((pin.choices&&!side)||!fit(previous)){
+       offset=pin.choices&&place(pin.choices,previous,fit)
+       if(!offset){skip=true;offset=previous}
+       else if(offset[0]!==previous[0]||offset[1]!==previous[1]){
+         moveOffset(node,previous,offset,d)
+         node._offset=offset
+       }
+     }
+   }
+   if(skip)node._shift?.cancel()
+   const x=sx+offset[0]*d,y=sy+offset[1]*d
    if(node.hidden!==!!skip){
      node.inert=!!skip
      node.setAttribute('aria-hidden',String(!!skip))
      node.hidden=!!skip
    }
    // Keep the label attached to the moving valve through its exit fade.
-   if(!skip)seen.push({x,y})
+   if(!skip)seen.push({x,y,adaptive:!!pin.choices})
    const tx='translate3d('+x.toFixed(2)+'px,'+y.toFixed(2)+'px,0)'
    if(tx!==node._pos){node.style.transform=tx;node._pos=tx}
    if(skip)continue

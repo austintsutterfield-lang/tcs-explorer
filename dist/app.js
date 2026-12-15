@@ -212,7 +212,7 @@ function tick(t){
 const isOpen=id=>!!chosen&&(!!isolated||rackInterior.includes(parts[chosen]?.kind))&&id.slice(-2)===chosen.slice(-2)
 function isRelated(id,key){
  if(!key)return false
- if(id===key)return true
+ if(id===key||parts[id].header===key)return true
  if(isolated&&id.endsWith(isolated)&&rackKinds.includes(parts[id].kind))return true
  if(unit&&key==='cdu'+unit&&parts[id].unit===unit)return true
  if(key==='cdureturn'&&['trainA','trainB'].includes(id))return true
