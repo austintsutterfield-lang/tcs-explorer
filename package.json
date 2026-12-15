@@ -1,0 +1,12 @@
+{
+  "name": "tcs-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Explore the technology cooling loop and animated equipment cutaways in 3D.",
+  "scripts": {
+    "build": "node scripts/portable.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -1,0 +1,366 @@
+import * as T from './three.js'
+import {RoundedBoxGeometry} from './rounded.js'
+const V=(...p)=>new T.Vector3(...p),pi=Math.PI,tau=2*pi,up=V(0,1,0)
+const steel=0xbac7d1,aluminum=0xe0e6e9,gun=0x506574,dark=0x293c49,navy=0x346889,brass=0xc4954b,bronze=0x8e5f30,edge=0xf4cd82,red=0xd16a41,ice=0xd9f6ff
+const sat=x=>Math.max(0,Math.min(1,x)),smooth=x=>sat(x)**2*(3-2*sat(x))
+const ramp=(a,b,x)=>smooth((x-a)/(b-a)),pulse=(a,b,c,d,x)=>ramp(a,b,x)*(1-ramp(c,d,x))
+const seq=(n,fn)=>Array.from({length:n},(_,k)=>fn(k,k/(n-1)))
+const dome=(r,half,h)=>[
+ ...seq(15,(_,t)=>[Math.max(.005,r*Math.sin(pi*t/2)),-half-h*Math.cos(pi*t/2)]),
+ ...seq(15,(_,t)=>[Math.max(.005,r*Math.cos(pi*t/2)),half+h*Math.sin(pi*t/2)])]
+export function kit(){
+ const root=new T.Group()
+ function mesh(id,geo,c,pos=[0,0,0],shine=.24,flat=false){
+  const mat=flat?new T.MeshBasicMaterial({color:c}):new T.MeshPhongMaterial({color:c,specular:new T.Color(shine,shine,shine),shininess:42})
+  const m=new T.Mesh(geo,mat);m.userData.id=id;m.position.set(...pos);root.add(m);return m
+ }
+ function block(id,p,size,c,r=.0){return mesh(id,r?new RoundedBoxGeometry(...size,1,r):new T.BoxGeometry(...size),c,p)}
+ const sphere=new T.SphereGeometry(1,12,8)
+ function bead(id,p,r,c,n=12,unlit=false){
+  const m=mesh(id,n===12?sphere:new T.SphereGeometry(1,n,Math.max(5,n>>1)),c,p,.24,unlit)
+  m.scale.setScalar(r);return m
+ }
+ function shaft(id,a,b,r,c,n=24,r2=r){
+  const u=V(...a),v=V(...b),d=v.clone().sub(u)
+  const m=mesh(id,new T.CylinderGeometry(r2,r,d.length(),n),c,u.lerp(v,.5).toArray())
+  m.quaternion.setFromUnitVectors(up,d.normalize());return m
+ }
+ const drum=(id,y,r,h,c,n=32,x=0,z=0)=>shaft(id,[x,y-h/2,z],[x,y+h/2,z],r,c,n)
+ function link(id,a,b,r,c,n=12){
+  const m=mesh(id,new T.CylinderGeometry(r,r,1,n),c)
+  const set=(a,b)=>{const u=V(...a),v=V(...b),d=v.clone().sub(u);m.position.copy(u.lerp(v,.5));m.scale.y=d.length();m.quaternion.setFromUnitVectors(up,d.normalize())}
+  set(a,b);return {m,set}
+ }
+ function shape(id,vertices,idx,c,shine=.18){
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setIndex(idx);g.computeVertexNormals()
+  const m=mesh(id,g,c,[0,0,0],shine);m.material.side=T.DoubleSide;return m
+ }
+ // Model the wall, the inside liner and the exposed edges of a longitudinal section.
+ function section(id,profile,w,c,cut=aluminum,angle=1.24,inner=gun,n=42){
+  const shell=(points,color)=>{
+    const g=new T.LatheGeometry(points.map(([r,h])=>new T.Vector2(r,h)),n,angle,tau-angle*2)
+    const m=mesh(id,g,color);m.material.side=T.DoubleSide;return m
+  }
+  const inP=profile.map(([r,y])=>[Math.max(.002,r-w),y])
+  const outer=shell(profile,c);shell([...inP].reverse(),inner)
+  for(const side of [1,-1]){
+   const verts=[],idx=[]
+   for(let i=0;i<profile.length;i++){
+    for(const [r,y] of side===1?[profile[i],inP[i]]:[inP[i],profile[i]])verts.push(side*r*Math.sin(angle),y,r*Math.cos(angle))
+    const a=i*2;if(i)idx.push(a-2,a,a-1,a-1,a,a+1)
+   }
+   shape(id,verts,idx,cut)
+  }
+  for(const i of [0,profile.length-1]){
+   const [r,h]=profile[i]
+   if(r<w)continue
+   const m=mesh(id,new T.RingGeometry(r-w,r,n,1,angle+pi/2,tau-angle*2),cut,[0,h,0])
+   m.rotation.x=pi/2;m.material.side=T.DoubleSide
+  }
+  return outer
+ }
+ function ring(id,y,r,h,c,cut=steel,a=1.24){
+  return section(id,[[r-.012,y-h/2],[r,y-h/2+.012],[r,y+h/2-.012],[r-.012,y+h/2]],.052,c,cut,a,gun)
+ }
+ // Front surface of a cut liquid volume, gently curved at its perimeter.
+ function face(id,profile,c,z=0,shine=.01){
+  const nx=25,ny=profile.length,idx=[],vertices=new Float32Array(nx*ny*3)
+  for(let j=1;j<ny;j++)for(let i=1;i<nx;i++){
+   const k=j*nx+i;idx.push(k-nx-1,k-nx,k,k-nx-1,k,k-1)
+  }
+  const m=shape(id,vertices,idx,c,shine)
+  function set(fn){
+   const g=m.geometry,p=g.attributes.position
+   for(let j=0;j<ny;j++){
+    const [r,y]=profile[j]
+    for(let i=0;i<nx;i++){
+     const u=2*i/(nx-1)-1
+     p.setXYZ(j*nx+i,u*r,fn?fn(j,u,y):y,r>.4?z+r*(.335*u**18-.041*u**2):z-r*(.07*u**2+.16*u**8))
+    }
+   }
+   p.needsUpdate=true;g.computeVertexNormals()
+  }
+  set();return {m,set}
+ }
+ function conduit(id,a,b,r,wall,c,liquid=0xc56a49){
+  const v=V(...a),w=V(...b).sub(v),h=w.length(),q=new T.Quaternion().setFromUnitVectors(up,w.clone().normalize())
+  const start=root.children.length
+  section(id,[[r,0],[r,h]],wall,c,steel,1.31,gun,26)
+  const f=face(id,[[r-wall,0],[r-wall,h]],liquid,.012).m
+  for(const m of root.children.slice(start)){m.position.applyQuaternion(q).add(v);m.quaternion.premultiply(q)}
+  return f
+ }
+ function sleeve(id,x,y,z,r,h,c,cut,a){
+  const start=root.children.length
+  ring(id,0,r,h,c,cut,a)
+  const q=new T.Quaternion().setFromAxisAngle(V(0,0,1),-pi/2)
+  for(const o of root.children.slice(start)){
+    o.position.applyQuaternion(q).add(V(x,y,z));o.quaternion.premultiply(q)
+  }
+ }
+ function stream(id,path,count,r,c,aspect=1,segments=9){
+  const curve=new T.CatmullRomCurve3(path.map(p=>V(...p)))
+  const g=new T.LatheGeometry([[.11,-1.45],[.48,-.64],[.61,.31],[1.19,.17],[.10,1.02]].map(a=>new T.Vector2(...a)),segments)
+  const marks=seq(count,()=>{const m=mesh(id,g,c,[0,0,0],.0,true);m.material.side=T.DoubleSide;return m})
+  return function step(time,fade=.035,reverse=false){
+   for(let i=0;i<count;i++){
+    const t=((time+i/count)%1+1)%1,u=reverse?1-t:t
+    const m=marks[i],s=r*Math.min(1,t/fade,(1-t)/fade)
+    m.position.copy(curve.getPointAt(u));m.quaternion.setFromUnitVectors(up,curve.getTangentAt(u))
+    m.scale.set(s,s*aspect,s)
+   }
+  }
+ }
+ return {root,mesh,section,ring,sleeve,block,bead,shaft,drum,face,shape,link,stream,conduit}
+}
+
+export function expansion(){
+ const {root,section,ring,drum,bead,face,conduit,stream,shape}=kit()
+ const r=.826,h=.711,head=.471,wall=.071,rr=r-wall
+ const profile=dome(r,h,head)
+ section('shell',profile,wall,navy,0xa1b9cc,1.14,0x435e77,50)
+ for(const [y,height,c] of [[.0,.112,dark],[0,.042,steel],[-.708,.038,navy],[.708,.038,navy]])ring('shell',y,r+.036,height,c,steel,1.14)
+ section('shell',[[.596,-1.451],[.596,-.963]],.044,gun,steel,1.19,0x344451)
+ ring('shell',-1.428,.643,.078,steel,aluminum,1.19)
+ drum('gas',1.171,.113,.104,steel);drum('gas',1.244,.083,.097,brass,6);drum('gas',1.333,.066,.093,dark,12)
+ conduit('branch',[0,-1.659,0],[0,-1.134,0],.147,.034,steel,0x177aa0)
+ ring('branch',-1.486,.176,.086,gun,steel,1.31)
+ const top=profile.slice(15).map(([x,y])=>[x/r*rr,y-.027]),bot=profile.slice(0,15).map(([x,y])=>[x/r*rr,y+.027])
+ const water=face('water',[...bot,[rr,0]],0x16799e,.023)
+ const gas=face('gas',[[rr,0],...top],0xb5ced6,.023)
+ // The bead stays captured at the equator as the flexible membrane changes curvature.
+ const nx=49,nz=14,idx=[]
+ for(let j=1;j<nz;j++)for(let i=1;i<nx;i++){
+  const a=j*nx+i;idx.push(a-nx-1,a-nx,a,a-nx-1,a,a-1)
+ }
+ const membrane=shape('rubber',new Float32Array(nx*nz*3),idx,0x344651)
+ const lip=face('rubber',[[rr,-.028],[rr,.028]],0x20313b,.097)
+ const dots=seq(46,(i)=>{
+  const x=((i*.61803399)%1-.5)*1.294,y=(i*.35772+.15)%1
+  return {x,y,mark:bead('gas',[x,y,.084],.014+i%3*.003,0xf1fcff,8)}
+ })
+ const arrows=stream('branch',[[0,-1.686,.084],[0,-1.16,.084],[0,-.891,.084]],5,.023,ice,2.37)
+ const current=seq(9,(i,t)=>{
+  const x=(t-.5)*1.16
+  return {x,b:bead('water',[x,0,.082],.024,0x9ae1ee,8,true)}
+ })
+ function update(f){
+  const amount=pulse(.03,.36,.51,.84,f),sag=-.379+.725*amount
+  const bow=u=>sag*(1-u*u)
+  water.set((j,u,y)=>j===bot.length?bow(u):y)
+  gas.set((j,u,y)=>j===0?bow(u):y)
+  lip.set((j,u,y)=>y+bow(u))
+  const g=membrane.geometry,p=g.attributes.position
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
+   const u=i/(nx-1)*2-1,v=j/(nz-1)*Math.sqrt(Math.max(0,1-u*u))
+   p.setXYZ(j*nx+i,rr*u,bow(u)-sag*v*v+.019,.060-v*.515)
+  }
+  p.needsUpdate=true;g.computeVertexNormals()
+  for(const {x,y,mark} of dots){
+   const a=bow(x/rr)+.09,b=.66+.418*Math.sqrt(1-(x/rr)**2)
+   mark.position.y=a+(b-a)*y
+  }
+  const moving=pulse(.03,.087,.305,.36,f)+pulse(.51,.565,.787,.84,f)
+  arrows(2.08*amount,.035)
+  if(f>.5)for(const m of root.children)if(m.userData.id==='branch'&&m.material.isMeshBasicMaterial)m.rotateX(pi)
+  for(const m of root.children)if(m.userData.id==='branch'&&m.material.isMeshBasicMaterial)m.scale.multiplyScalar(moving)
+  for(const {x,b} of current){
+   b.position.y=bow(x/rr)-.158
+   b.scale.set(.015,.017+moving*.023,.013)
+  }
+ }
+ return {root,span:3.72,yaw:-.219,el:.097,period:12,update}
+}
+
+export function buffer(){
+ const {root,section,ring,sleeve,shaft,drum,face,conduit,block,stream}=kit()
+ const r=.806,h=.987,head=.364,rr=.734,profile=dome(r,h,head)
+ section('shell',profile,.072,steel,aluminum,1.23,0x6c808e,46)
+ for(const y of [-h,h]){
+  ring('shell',y,r+.028,.091,gun,steel)
+  ring('shell',y,r+.039,.036,steel,aluminum)
+  ring('shell',y*.76,r+.009,.038,steel,aluminum)
+ }
+ for(const s of [-1,1])for(const d of [-1,1]){
+  shaft('shell',[s*.518,-1.154,d*.306],[s*.518,-1.547,d*.306],.079,gun)
+  drum('shell',-1.542,.121,.067,steel,18,s*.518,d*.306)
+ }
+ drum('drain',-1.382,.068,.104,brass,8)
+ drum('drain',-1.479,.094,.108,brass,8)
+ shaft('drain',[0,-1.479,.065],[0,-1.479,.139],.038,steel)
+ block('drain',[.118,-1.479,.156],[.319,.041,.045],red,.008)
+ drum('drain',-1.539,.074,.049,gun,10)
+ const volume=face('bulk',profile.map(([x,y])=>[x*rr/r,y*.983]),0xc77543,.022)
+ const inlet=conduit('inlet',[1.60,-.12,.317],[.642,-.12,.317],.184,.04,red)
+ const outlet=conduit('outlet',[0,1.263,.041],[0,1.769,.041],.183,.04,red)
+ for(const x of [1.18,1.264])sleeve('inlet',x,-.12,.317,.231,.066,steel,aluminum,1.315)
+ ring('outlet',1.517,.218,.075,gun,steel)
+ // A short inlet deflector directs the jet into the lower volume.
+ block('baffle',[.537,.081,.091],[.414,.047,.321],aluminum,.012)
+ block('baffle',[.294,.017,.091],[.202,.048,.321],steel,.01).rotation.z=.77
+ for(const x of [.426,.596])shaft('baffle',[x,.082,.245],[x,.082,.269],.019,gun,8)
+ const inflow=[],loops=[],outflow=[]
+ for(let j=-1;j<=1;j++){
+  const s=j*.062,z=.374+.012*j
+  inflow.push(stream('inlet',[[1.633,-.12+s,z],[.697,-.12+s,z],[.391,-.163+s,.213],[.141+s,-.38,.17],[-.116+s*2,-.68,.15],[-.294+s,-.758,.142]],10,.019,0xfff1d6,2.28))
+  outflow.push(stream('outlet',[[-.376+s,.461,z],[-.343+s,.835,z],[-.209+s,1.087,z],[s,1.27,z],[s,1.784,z]],7,.019,0xfff7e3,2.05))
+ }
+ for(let j=0;j<6;j++){
+  const dx=j*.053
+  loops.push(stream('bulk',[[.158+dx,-.393,.14],[.132+dx,-.789-dx,.145],[-.321,-.817-dx,.146],[-.354-dx,-.499,.142],[-.267-dx,.036,.14],[-.211-dx,.43+dx,.134],[.048,.744+dx,.137],[.308+dx,.588,.143],[.189+dx,.312,.14],[-.092,.092,.136]],12,.013+j%3*.002,j%2?0xffdead:0xffefc7,1.84))
+ }
+ const amber=new T.Color(0xffb044),base=new T.Color(0xc37b4d),warm=new T.Color(0xe35a2d),mixed=new T.Color(0xd17143)
+ function update(f){
+  const load=pulse(.18,.24,.48,.58,f),stored=pulse(.246,.56,.593,.985,f)
+  inlet.material.color.copy(base).lerp(warm,load)
+  outlet.material.color.copy(base).lerp(mixed,stored)
+  volume.m.material.color.copy(base).lerp(mixed,stored)
+  for(const m of root.children)if(m.userData.id==='inlet'&&m.material.isMeshBasicMaterial)m.material.color.set(0xffefd6).lerp(amber,load)
+  inflow.forEach((fn,i)=>fn(f*5+i*.075))
+  outflow.forEach((fn,i)=>fn(f*5+i*.041))
+  loops.forEach((fn,i)=>fn(f*2+i*.118,.12))
+ }
+ return {root,span:4.01,yaw:.173,el:.128,period:15,update}
+}
+
+function bubbles(kit,id,count){
+ const objects=seq(count,()=>{
+  const body=kit.bead(id,[0,0,0],1,0xb5e9f4,12)
+  const glint=kit.bead(id,[0,0,0],1,0xffffff,7,true)
+  return [body,glint]
+ })
+ return (i,x,y,z,r)=>{
+  const [b,g]=objects[i]
+  b.visible=g.visible=r>.001
+  b.position.set(x,y,z);b.scale.setScalar(Math.max(r,.0001))
+  g.position.set(x-r*.33,y+r*.42,z+r*.789);g.scale.setScalar(Math.max(r*.24,.0001))
+ }
+}
+export function vent(){
+ const K=kit(),{root,section,ring,drum,block,link,shaft,bead,face,conduit}=K
+ const brassWall=[[.225,-1.09],[.408,-1.047],[.582,-.969],[.68,-.858],[.712,-.744],[.712,.789],[.693,.877],[.619,.953],[.578,.99],[.246,1.027]]
+ section('body',brassWall,.076,brass,edge,1.18,bronze,44)
+ ring('body',.796,.754,.134,bronze,edge,1.18)
+ ring('body',.853,.76,.061,brass,edge,1.18)
+ ring('body',-.802,.729,.049,brass,edge,1.18)
+ conduit('inlet',[0,-1.555,0],[0,-1.04,0],.214,.061,brass,0x117e9e)
+ for(const y of [-1.538,-1.478,-1.418,-1.358,-1.298])ring('inlet',y,.238,.04,bronze,edge,1.31)
+ ring('inlet',-1.17,.287,.131,brass,edge,1.31)
+ // The water surface follows the buoyant float. Air stays above the surface.
+ const water=face('inlet',[[.197,-1.077],[.487,-.957],[.612,-.804],[.645,-.674],[.645,0]],0x167e9d,-.07)
+ const air=face('body',[[.645,0],[.645,.799],[.53,.92],[.219,.971]],0x80969b,-.073)
+ const waterline=face('inlet',[[.644,-.012],[.644,.012]],0x78d4df,-.028)
+ const float=bead('float',[-.125,.052,.177],.397,0xb6c5ca,40)
+ const band=drum('float',0,.406,.044,0x536874,48,-.125,.177)
+ const stripe=drum('float',0,.41,.013,aluminum,48,-.125,.177)
+ const hinge=[.544,.635,.121],se=.246
+ block('link',[.562,.664,.048],[.149,.285,.218],bronze,.021)
+ const lever=link('link',hinge,[-.156,.576,.121],.044,brass)
+ shaft('link',[.537,.633,.023],[.537,.633,.24],.076,dark)
+ shaft('link',[.537,.633,.235],[.537,.633,.26],.039,steel,8)
+ const pin=bead('link',[0,0,0],.058,steel,16)
+ const rod=link('link',[0,0,0],[0,.14,0],.029,gun)
+ // Annular seat, needle and outlet passage. A gap opens as the lever falls.
+ const base=root.children.length
+ section('seat',[[.176,.841],[.186,.91],[.18,1.266],[.138,1.327],[.138,1.402]],.073,brass,edge,1.36,bronze,32)
+ ring('seat',1.136,.219,.143,gun,steel,1.36)
+ ring('seat',1.324,.167,.074,dark,gun,1.36)
+ ring('seat',.844,.196,.05,gun,steel,1.36)
+ for(const o of root.children.slice(base)){o.position.x=se;o.position.z=.126}
+ const pintle=shaft('seat',[se,0,.137],[se,.117,.137],.095,dark,24,.025)
+ const retainer=drum('seat',.739,.104,.049,brass,24,se,.137)
+ const stem=link('seat',[se,.60,.126],[se,.756,.126],.032,steel)
+ const entering=bubbles(K,'inlet',18),escaping=bubbles(K,'seat',11)
+ function update(f){
+  const travel=pulse(.04,.503,.539,.871,f)
+  const angle=.077+.693*travel,center=.033-.448*travel
+  const end=[hinge[0]-.722*Math.cos(angle),hinge[1]-.722*Math.sin(angle),.121]
+  lever.set(hinge,end);pin.position.set(...end)
+  rod.set([-.125,center+.364,.177],end)
+  const line=center+.03
+  float.position.y=band.position.y=stripe.position.y=center
+  water.set((i,u,y)=>i===4?line:y);waterline.set((i,u,y)=>line+y)
+  air.set((i,u,y)=>i===0?line:y)
+  const tip=.795-(Math.tan(angle)-Math.tan(.077))*(hinge[0]-se)
+  pintle.position.y=tip+.0585;retainer.position.y=tip-.006
+  stem.set([se,hinge[1]-(hinge[0]-se)*Math.tan(angle),.121],[se,tip,.137])
+  for(let i=0;i<18;i++){
+   const t=f*2.48-i/16,side=i%5===0?-1:1
+   const a=sat(t),x=side*(.034+.041*Math.sin(4*i)+ramp(.25,.81,t)*(side<0?.529:.406))+.027*Math.sin(t*13+i)
+   const y=-1.577+(line+1.577)*a
+   entering(i,x,y,.19,(.023+.018*(i%3)/2)*pulse(0,.062,.928,1,t))
+  }
+  for(let i=0;i<11;i++){
+   const t=(f-.336)*3.73-i*.081
+   const u=sat(t),x=se+.098*(1-ramp(.13,.445,u))+.129*Math.sin(i*4)*ramp(.732,1,u)
+   escaping(i,x,.604+u*1.173,.21,(.024+.011*(i%2))*pulse(0,.05,.83,1,t))
+  }
+ }
+ return {root,span:3.96,yaw:-.165,el:.102,period:14,update}
+}
+
+export function separator(){
+ const K=kit(),{root,section,shaft,drum,ring,sleeve,face,stream,block,conduit}=K
+ const r=.706,half=.731,profile=dome(r,half,.377)
+ section('body',profile,.069,0x507787,steel,1.263,0x415a68,42)
+ for(const s of [1,-1]){
+  ring('body',s*.723,.741,.129,gun,steel,1.263)
+  ring('body',s*.723,.753,.058,steel,aluminum,1.263)
+ }
+ face('body',profile.map(([x,y])=>[x*.911,y*.989]),0x935337,-.065)
+ for(const s of [1,-1]){
+  const key=s>0?'inlet':'outlet'
+  conduit(key,[s*.535,0,.226],[s*1.597,0,.226],.23,.043,red,0xc76b3b)
+  for(const u of [1.077,1.173])sleeve(key,s*u,0,.226,.302,.076,steel,aluminum,1.331)
+ }
+ // Open lattice, with staggered wires in depth and room for the bulk flow.
+ for(const side of [-1,1]){
+  for(let j=-8;j<=8;j++){
+   const a=j*.109,sideDepth=side*.032+.113
+   const x0=Math.max(-.342,(-.55-a)/.983),x1=Math.min(.342,(.55-a)/.983)
+   if(x1-x0<.03)continue
+   shaft('media',[side*x0,a+x0*.983,sideDepth],[side*x1,a+x1*.983,sideDepth],.012,side<0?0xa3afb5:0xc2d0d4,7)
+  }
+  block('media',[side*.348,0,.125],[.037,1.157,.123],0x607884,.009)
+  block('media',[0,side*.569,.125],[.758,.052,.161],steel,.008)
+ }
+ drum('vent',1.083,.134,.149,steel)
+ drum('vent',1.224,.153,.171,brass,10)
+ drum('vent',1.389,.162,.237,brass,28)
+ drum('vent',1.478,.18,.049,bronze)
+ drum('vent',1.521,.094,.073,edge)
+ drum('vent',1.581,.048,.069,dark,12,.037)
+ drum('drain',-1.137,.079,.14,brass,8)
+ drum('drain',-1.259,.113,.148,gun,10)
+ shaft('drain',[0,-1.246,.074],[0,-1.246,.166],.052,steel)
+ block('drain',[.141,-1.246,.18],[.391,.05,.057],red,.011)
+ drum('drain',-1.392,.074,.16,brass,8)
+ drum('drain',-1.466,.092,.064,dark,10)
+ const flow=[]
+ for(const j of [-1,0,1]){
+  const y=j*.101
+  flow.push(stream('inlet',[[1.62,y,.296],[.771,y,.296],[.555,y*1.59,.291],[.373,y*2.32,.158]],6,.017,0xffe2bf,2.37))
+  flow.push(stream('outlet',[[-.373,y*2.33,.158],[-.62,y*1.57,.291],[-.818,y,.296],[-1.62,y,.296]],6,.017,0xffe2bf,2.37))
+ }
+ const incoming=bubbles(K,'inlet',27),gather=bubbles(K,'media',9),released=bubbles(K,'vent',17)
+ const contacts=[[.292,.071],[.249,-.185],[.16,.234],[.079,.015],[-.04,-.179],[-.14,.294],[-.232,-.08],[.209,.379],[-.194,.139]]
+ function update(f){
+  flow.forEach((fn,i)=>fn(5*f+.13*i))
+  contacts.forEach(([x,y],i)=>{
+   const off=.128*i/9
+   for(let j=0;j<3;j++){
+    const u=(f-off-.056*j)/.294,a=sat(u)
+    const origin=.115*Math.sin(2.86*i+1.7*j),h=origin+(y-origin)*ramp(.355,1,a)
+    incoming(3*i+j,1.626+(x-1.626)*a,h+.023*Math.sin(9*a+i)*Math.sin(a*pi),.298-.108*ramp(.64,.96,a),.027*pulse(0,.053,.965,1,u))
+   }
+   const size=.031*Math.cbrt(ramp(.277,.295,f-off)+ramp(.333,.351,f-off)+ramp(.389,.407,f-off))
+   const t=ramp(.409,.74,f-off)
+   gather(i,x*(1-ramp(.53,1,t))+.038*Math.sin(8*t+i)*Math.sin(pi*t),y+(1.055-y)*t,.224,size*(1-ramp(.943,1,t)))
+  })
+  for(let i=0;i<17;i++){
+   const t=(f-.74-i*.0072)/.132
+   released(i,.037+.161*t*Math.sin(i*4),1.595+.365*t,.021,.023*pulse(0,.119,.83,1,t))
+  }
+ }
+ return {root,span:4.27,yaw:-.17,el:.131,period:13,update}
+}

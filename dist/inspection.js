@@ -1,0 +1,326 @@
+import * as T from './three.js'
+import {ease} from './travel.js'
+import {guides} from './guides.js'
+import {innerPoints} from './points.js'
+import {renderer} from './graphics.js'
+import {sectionMarkers,clearMarkers} from './markers.js'
+import {buffer,expansion,vent,separator} from './sections.js'
+import {energy} from './energy.js'
+import {pump} from './pump.js'
+import {exchanger} from './exchanger.js'
+
+import {bypass} from './bypass.js'
+import {drain} from './drain.js'
+
+import {coldPlate} from './coldplate.js'
+
+const builders={plate:coldPlate,bypass,drain,buffer,exp:expansion,air:separator,vent,ev:energy,pump,hx:exchanger}
+const $=id=>document.getElementById(id)
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+export const openings={plate:'cold plate',bypass:'minimum-flow bypass valve',drain:'low-point drain',buffer:'buffer tank',exp:'expansion tank',vent:'high-point vent',air:'air separator',ev:'Energy Valve',pump:'pump',hx:'plate heat exchanger'}
+
+// A dedicated orthographic view. The loop keeps its previous pose and play state.
+export function inspect(kind,run,openChild,layer='sectionCanvas'){
+ const {root,span,yaw,el,period,update,isolate,portEnds,positionOf}=builders[kind]()
+ const {parts:labels,summary}=guides[kind]
+ $('summary').textContent=summary
+ let canvas=$(layer),retired=false,level=-1
+ const bits=$('bits')
+ let draw=renderer(canvas,root,true)
+ const vesselDrain=kind==='air'?'drain-a':kind==='buffer'?'drain':''
+ const markers=sectionMarkers(kind,labels,focus,vesselDrain?()=>openChild(vesselDrain):null,ownerAt)
+ const cam=new T.OrthographicCamera(-1,1,1,-1,.02,80)
+ let rect,spin=yaw,tilt=el,zoom=1,px=0,py=0,dirty=true,position=0,pose=[yaw,el,1,0,0],moving=false
+ let flight=null,savedPose=null,navText
+ let selected='',buttons={},prevTime=0
+ const ports=$('ports'),trace=$('trace'),modes=$('traceModes')
+ let circuit=''
+ const isPlate=kind==='plate'
+ let spread=0,separate=false,lift=null
+ const locate=positionOf?id=>positionOf(id,innerPoints[kind][id],spread):null
+ $('plateViews').hidden=!isPlate
+ function layerPose(expanded){
+   separate=expanded
+   $('coolantView').setAttribute('aria-pressed',String(!expanded))
+   $('heatView').setAttribute('aria-pressed',String(expanded))
+   lift={from:spread,to:Number(expanded),time:0}
+   return expanded?[-.135,.38,1,0,0]:[yaw,el,1,0,0]
+ }
+ function showPlate(expanded){
+   if(selected)focus('')
+   flyTo(layerPose(expanded))
+ }
+ if(isPlate){
+   $('coolantView').setAttribute('aria-pressed','true')
+   $('heatView').setAttribute('aria-pressed','false')
+   $('coolantView').onclick=()=>showPlate(false)
+   $('heatView').onclick=()=>showPlate(true)
+ }
+ // Use the actual centers of the four nozzles for projected labels.
+ const tags=(portEnds||[]).map(({id,inlet,point,color})=>{
+    const node=document.createElement('button')
+    const facility=id==='primary'
+    node.textContent=facility?(inlet?'Facility supply':'Facility return'):(inlet?'TCS return':'TCS supply')
+    node.style.setProperty('--pipe','#'+color.toString(16).padStart(6,'0'))
+    node.setAttribute('aria-label','Trace '+node.textContent)
+    node.onclick=()=>showCircuit(circuit===id?'':id)
+    ports.append(node)
+    return {node,point,id}
+ })
+ trace.hidden=!isolate
+ for(const b of modes.children){
+   b.setAttribute('aria-pressed',String(b.dataset.path===''))
+   b.onclick=()=>showCircuit(b.dataset.path)
+ }
+ function showCircuit(id){
+   if(!isolate)return
+   if(selected)focus('')
+   traceCircuit(id)
+ }
+ function traceCircuit(id){
+   circuit=id
+   isolate(id)
+   for(const b of modes.children)b.setAttribute('aria-pressed',String(b.dataset.path===id))
+   dirty=true
+ }
+ function placeTags(){
+   if(!tags.length)return
+   const {w,h,y,margin}=rect
+   ports.hidden=!margin||zoom>1.08||zoom<.83
+   if(ports.hidden)return
+   const screens=tags.map(({point})=>point.clone().project(cam))
+   const positions=screens.map(v=>y+(1-v.y)*h/2)
+   if(screens.some(v=>(v.x+1)*w/2<134||Math.abs(v.y)>.94)||positions.some((v,i)=>positions.some((u,j)=>i!==j&&Math.abs(v-u)<26))){
+     ports.hidden=true;return
+   }
+   tags.forEach(({node,id},i)=>{
+     const v=screens[i]
+     node.style.left=((v.x+1)*w/2-16)+'px'
+     node.style.top=positions[i]+'px'
+     node.classList.toggle('muted',!!circuit&&id!==circuit)
+   })
+ }
+ function resize(w,h,mobile,panel){
+   const top=mobile?Math.max(56,$('controls').getBoundingClientRect().bottom+4):0
+   const bottom=mobile?panel.top-2:$('controls').getBoundingClientRect().top-1
+   const width=mobile?w:panel.left,height=Math.max(80,bottom-top)
+   const margin=tags.length&&width>660&&height>390?128:0
+   const size=Math.min(width-margin,height)
+   rect={x:0,y:top,w:width,h:height,size,margin}
+   Object.assign(canvas.style,{left:'0px',top:top+'px',width:width+'px',height:height+'px'})
+   pan(0,0)
+ }
+ function pan(x,y){
+   const cap=Math.max(0,zoom*.52-.29)*rect.size
+   px=clamp(px+x,-cap,cap);py=clamp(py+y,-cap,cap)
+   invalidate()
+ }
+ function invalidate(){flight=null;dirty=true;moving=true}
+ function flyTo(next){
+   flight={start:[...pose],elapsed:0}
+   ;[spin,tilt,zoom,px,py]=next
+   moving=dirty=true
+ }
+ function framePart(id){
+   if(!id){
+     if(savedPose)flyTo(savedPose)
+     savedPose=null
+     return
+   }
+   if(!savedPose)savedPose=[...pose]
+   const [yaw0,el0]=pose,wide=kind==='hx'&&['primary','secondary','heat'].includes(id)
+   const mag=Math.max(isPlate?(['channels','fins'].includes(id)?1.56:1.38):wide?1.08:1.34,savedPose[2])
+   const point=new T.Vector3(...(isPlate?positionOf(id,innerPoints[kind][id],Number(separate)):innerPoints[kind][id]))
+   const angle=isPlate?clamp(yaw0,-.42,.42):yaw0
+   const tiltTo=!isPlate?el0:id==='tim'?.36:['chip','base'].includes(id)?.255:separate?.55:.94
+   const right=new T.Vector3(Math.cos(angle),0,-Math.sin(angle))
+   const up=new T.Vector3(-Math.sin(angle)*Math.sin(tiltTo),Math.cos(tiltTo),-Math.cos(angle)*Math.sin(tiltTo))
+   const scale=rect.size*mag/span
+   const toward=wide?.22:isPlate?.69:.76
+   flyTo([angle,tiltTo,mag,-point.dot(right)*scale*toward,point.dot(up)*scale*toward])
+ }
+ function magnify(f,x,y){
+   const next=clamp(zoom*f,.62,3.5),rx=x==null?0:x-rect.w/2-rect.margin*.42,ry=y==null?0:y-rect.y-rect.h/2
+   const ratio=next/zoom
+   zoom=next;pan((rx-px)*(1-ratio),(ry-py)*(1-ratio))
+ }
+ function turn(dx,dy){
+   if(isPlate){
+     spin=clamp(spin-dx*.005,-1.12,1.12)
+     tilt=clamp(tilt+dy*.004,.11,1.43);invalidate();return
+   }
+   spin=clamp(spin-dx*.005,-.55,tags.length?.26:.55)
+   const maxTilt=tags.length?.168:.247
+   tilt=clamp(tilt+dy*.004,-maxTilt,maxTilt);invalidate()
+ }
+ function fit(){if(isPlate){showPlate(false);return}if(selected)focus('');flyTo([yaw,el,1,0,0])}
+ function ownerAt(x,y){
+   return draw.owner((x-rect.x)*canvas.width/rect.w,(y-rect.y)*canvas.height/rect.h)
+ }
+ function pick(x,y,pad){
+   // Treat the holes in the coalescing mesh as part of its selectable area.
+   if(kind==='air'){
+     const point=new T.Vector3(2*(x-rect.x)/rect.w-1,1-2*(y-rect.y)/rect.h,0).unproject(cam)
+     const v=cam.getWorldDirection(new T.Vector3())
+     point.addScaledVector(v,(.115-point.z)/v.z)
+     if(Math.abs(point.x)<.351&&Math.abs(point.y)<.575)return 'media'
+   }
+   const offsets=pad?[[0,0],[-4,0],[4,0],[0,4],[0,-4]]:[[0,0]]
+   for(const [a,b] of offsets){
+     const id=ownerAt(x+a,y+b)
+     if(id&&labels[id])return id
+   }
+   return ''
+ }
+ function play(value){run=value;prevTime=0;dirty=true}
+ function tick(time,amount=1){
+   const changed=amount!==level
+   if(changed){
+     level=amount
+     canvas.style.opacity=String(amount)
+     if(!retired)ports.style.opacity=String(amount)
+   }
+   const delta=prevTime?Math.max(0,(time-prevTime)/1000):0
+   const dt=Math.min(.09,delta)
+   prevTime=time
+   if(run)position=(position+dt/period)%1
+   if(!retired&&draw.gpu&&draw.overloaded(time,run||moving)){
+     ({canvas,draw}=draw.fallback())
+     dirty=true
+   }
+   if(lift){
+     lift.time+=Math.min(delta,.124)
+     const k=reduce.matches?1:ease(lift.time/.56)
+     spread=lift.from+(lift.to-lift.from)*k
+     if(k===1)lift=null
+     dirty=true
+   }
+   if(!dirty&&!run&&!moving&&!changed)return
+   const refresh=dirty||moving||changed
+   const desired=[spin,tilt,zoom,px,py],k=1-Math.exp(-Math.max(.001,dt)*28)
+   moving=false
+   if(flight){
+     flight.elapsed+=Math.min(delta,.124)
+     const amount=reduce.matches?1:ease(flight.elapsed/.49)
+     for(let n=0;n<5;n++)pose[n]=flight.start[n]+(desired[n]-flight.start[n])*amount
+     if(amount===1)flight=null
+     else moving=true
+   }else for(let n=0;n<5;n++){
+     const d=desired[n]-pose[n]
+     if(Math.abs(d)<(n<3?.0002:.07)||!dt||reduce.matches)pose[n]=desired[n]
+     else{pose[n]+=k*d;moving=true}
+   }
+   dirty=false
+   // The camera pulls back slightly as a part leaves the stage and
+   // comes forward on entry. Both objects stay live during a handoff.
+   const [azimuth,elevation,magnification,x,y]=pose
+   const angle=azimuth+(retired?.09:-.09)*(1-level)
+   update(position,selected,spread)
+   const {w,h,size}=rect
+   const scale=draw.gpu?Math.min(2,Math.max(1.35,devicePixelRatio),Math.sqrt(3000000/(w*h))):
+     Math.min(1.66,Math.sqrt((moving||(level<1)?510000:run?855000:1870000)/(w*h)))
+   const cw=Math.round(w*scale),ch=Math.round(h*scale)
+   if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
+   const factor=span/size/magnification/(.78+.22*level)
+   const shift=rect.margin*.42
+   cam.left=(-w/2-x-shift)*factor;cam.right=(w/2-x-shift)*factor
+   cam.top=(h/2+y)*factor;cam.bottom=(-h/2+y)*factor
+   cam.position.set(14*Math.sin(angle)*Math.cos(elevation),14*Math.sin(elevation),14*Math.cos(angle)*Math.cos(elevation))
+   cam.lookAt(0,0,0);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+   if(level>0)draw(cam,run||moving||level<1)
+   if(refresh&&!retired&&level>.88){placeTags();markers(cam,rect,selected,locate)}
+ }
+ function focus(id){
+   selected=selected===id?'':id
+   if(isPlate&&selected==='tim'&&!separate)savedPose=layerPose(true)
+   framePart(selected)
+   if(!navText)navText=[$('previous').textContent,$('next').textContent]
+   $('previous').textContent=selected?'Previous part':navText[0]
+   $('next').textContent=selected?'Next part':navText[1]
+   if(isolate){
+     traceCircuit(selected==='primary'||selected==='secondary'?selected:'')
+     if(selected&&selected!=='primary'&&selected!=='secondary')root.traverse(m=>{
+       if(m.isMesh)m.userData.wash=m.userData.id===selected?0:selected==='heat'?.24:.54
+     })
+   }else root.traverse(m=>{if(m.isMesh)m.userData.wash=selected&&m.userData.id!==selected?.54:0})
+   for(const key in buttons)buttons[key].setAttribute('aria-pressed',String(selected===key))
+   dirty=true
+   if(!selected)return
+   // Only a deliberate selection can move the reading pane, and only
+   // when its definition is outside the current reading window.
+   const scroll=$('copy'),row=buttons[selected].parentNode.getBoundingClientRect()
+   const view=scroll.getBoundingClientRect()
+   const offset=row.top<view.top?row.top-view.top:Math.max(0,row.bottom-view.bottom)
+   if(offset)scroll.scrollTo({top:scroll.scrollTop+offset,behavior:reduce.matches?'instant':'smooth'})
+ }
+ bits.replaceChildren()
+ for(const [id,[name,desc]] of Object.entries(labels)){
+   const line=document.createElement('div'),btn=buttons[id]=document.createElement('button')
+   const heading=document.createElement('strong'),description=document.createElement('span')
+   heading.textContent=name
+   description.textContent=desc
+   btn.id='detail-'+id
+   btn.setAttribute('aria-pressed','false')
+   btn.setAttribute('aria-label',name)
+   description.id='about-'+id
+   btn.setAttribute('aria-describedby',description.id)
+   btn.append(heading,description)
+   if(isolate&&(id==='primary'||id==='secondary')){
+     line.dataset.route=id
+     const swatches=document.createElement('small')
+     swatches.className='swatches'
+     swatches.setAttribute('aria-hidden','true')
+     for(const name of ['In','Out']){
+       const key=document.createElement('span')
+       key.textContent=name
+       swatches.append(key)
+     }
+     btn.append(swatches)
+   }
+   btn.onclick=()=>focus(id)
+   line.append(btn)
+   const child=kind==='air'&&id==='vent'?'vent-a':id==='drain'?vesselDrain:''
+   if(child){
+     const jump=document.createElement('button')
+     jump.textContent='Open'
+     jump.setAttribute('aria-label',child==='vent-a'?'Open automatic vent':'Open low-point drain')
+     jump.className='jump';jump.onclick=()=>openChild(child)
+     line.className='nested'
+     line.append(jump)
+   }
+   bits.append(line)
+ }
+ canvas.hidden=false;canvas.style.opacity='0';$('mechanism').hidden=false
+ function detach(closing=false){
+   if(retired)return
+   retired=true
+   // Keep the text in place until the panel has faded completely.
+   const clear=()=>{
+     $('mechanism').hidden=trace.hidden=true
+     bits.replaceChildren()
+   }
+   if(closing&&!reduce.matches)setTimeout(()=>{if($('mechanism').hidden||$('panel').hidden)clear()},210)
+   else clear()
+   if(isPlate){
+     $('coolantView').onclick=$('heatView').onclick=null
+   }
+   clearMarkers()
+   ports.hidden=true;ports.replaceChildren()
+   for(const b of modes.children)b.onclick=null
+ }
+ function dispose(){
+   detach()
+   canvas.hidden=true;canvas.width=canvas.height=1
+   draw.dispose?.()
+   root.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}})
+   root.clear()
+ }
+ function step(n){
+   if(!selected)return false
+   const order=Object.keys(labels)
+   focus(order[(order.indexOf(selected)+n+order.length)%order.length])
+   return true
+ }
+ return {step,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run}}
+}

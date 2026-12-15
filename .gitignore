@@ -1,0 +1,10 @@
+/build/
+/node_modules/
+/.zig-cache/
+/desktop/.zig-cache/
+*.log
+__pycache__/
+.DS_Store
+Thumbs.db
+.env
+.env.*

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TCS Explorer · Technology cooling system</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/IBMPlexSans_400Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main aria-label="Technology cooling system">
+<div id="stage" tabindex="0" role="application" aria-label="3D cooling loop. Select equipment for details or a plus sign to open it. Drag to orbit, scroll to zoom, shift-drag to pan, or use the Parts menu. Escape resets the view.">
+<div id="world"><canvas id="model"></canvas><canvas id="flow"></canvas></div>
+<canvas class="cut" id="sectionCanvas" hidden></canvas><canvas class="cut" id="sectionAlt" hidden></canvas>
+<div id="pins" role="group" aria-label="Explore model components"></div>
+</div>
+<div id="ports" hidden></div>
+<div id="tip" role="tooltip" hidden></div>
+<nav id="controls" aria-label="Model controls">
+<button id="list" aria-expanded="false" aria-controls="menu" title="Browse parts (P)"><svg viewBox="0 0 24 24"><path d="m3 7 9-4.5L21 7l-9 4.6zM3 12l9 4.6 9-4.6M3 17l9 4.5 9-4.5"/></svg>Parts</button>
+<i></i>
+<div id="routes" role="group" aria-label="Highlight piping">
+<button id="supplyKey" aria-pressed="false" title="Highlight the supply path"><i></i>Supply</button>
+<button id="returnKey" aria-pressed="false" title="Highlight the return path"><i></i>Return</button>
+</div>
+<i class="split"></i>
+<button id="less" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="more" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="home" title="Fit system (Esc)" aria-label="Fit system"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><rect x="8" y="8" width="8" height="8" rx="1.3"/></svg></button>
+<i></i>
+<button id="play" aria-label="Pause flow" title="Pause flow (Space)"><svg viewBox="0 0 24 24"><path id="pauseicon" d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" stroke="none"/></svg><span>Flow</span></button>
+</nav>
+<section id="menu" hidden aria-label="Parts list">
+<div class="row"><strong>Components</strong><button class="x" id="cancel" aria-label="Close parts list">×</button></div>
+<div id="items"></div>
+</section>
+<section id="panel" aria-label="Component details" hidden>
+<header>
+<h1 id="name"></h1>
+<button class="x" id="close" title="Return to full system" aria-label="Close details">×</button>
+</header>
+<div id="copy" aria-live="polite" tabindex="0" aria-labelledby="name">
+<div id="overview">
+<p id="purpose"></p>
+<h2 id="howTitle">How it works</h2>
+<p id="how"></p>
+<h2 id="whereTitle">In the loop</h2>
+<p id="where"></p>
+<div id="insideGroup" hidden><h2 id="groupHeading">Inside the cabinet</h2><div id="internals" aria-labelledby="groupHeading"></div></div>
+<div id="actions">
+<button id="cabinet" hidden></button>
+<button id="isolate" hidden>Show rack isolation</button>
+<button id="demo" hidden></button>
+<button id="backUnit" hidden></button>
+</div>
+</div>
+<div id="mechanism" hidden>
+<p id="summary"></p>
+<div id="plateViews" role="group" aria-label="Cold plate view" hidden>
+<button id="coolantView" aria-pressed="true">Coolant flow</button>
+<button id="heatView" aria-pressed="false">Heat path</button>
+</div>
+<div id="trace" hidden>
+<div id="traceModes" role="group" aria-label="Trace exchanger flow">
+<button data-path="" aria-pressed="true">Both flows</button>
+<button data-path="primary" aria-pressed="false">Primary</button>
+<button data-path="secondary" aria-pressed="false">Secondary</button>
+</div>
+</div>
+<div id="bits" role="group" aria-label="Internal components"></div>
+</div>
+</div>
+<div id="foot" class="row">
+<button id="previous">Previous</button>
+<div id="middle"></div>
+<button id="next">Next</button>
+</div>
+</section>
+</main>
+<noscript>Enable JavaScript to explore the cooling loop.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

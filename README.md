@@ -1,2 +1,58 @@
-# tcs-explorer
-Interactive 3D model of a technology cooling system with animated cutaways, an offline viewer and a Windows desktop app.
+# TCS Explorer
+
+An interactive 3D model of a technology cooling system. Follow coolant from two CDUs to eight racks and back. Open equipment to inspect the flow paths, isolate a rack in the demonstration, or separate a processor and cold plate to see how heat enters the coolant.
+
+## Open the model
+
+- **Windows x64** — Extract the entire Windows ZIP and start `TCS-Explorer.exe`. Keep the HTML file and Microsoft loader DLL beside it. The desktop window requires Microsoft Edge WebView2 Runtime.
+- **Offline browser** — Open `TCS-Explorer.html` in a current version of Edge or Chrome. All graphics, JavaScript, fonts and notices are embedded in that file.
+
+The Windows build is portable and unsigned. Use the HTML version if company policy restricts executables. These are standalone copies. Anyone with the files can open the model, and hosted changes require a new download.
+
+## Controls
+
+| Action | Control |
+| --- | --- |
+| Orbit, zoom and pan | Drag, scroll, Shift-drag |
+| Inspect equipment | Select it or open the Parts menu |
+| Open a cutaway or inspect an internal part | Select a plus sign |
+| Step through components | Previous and Next, or left and right arrow keys |
+| Return | Use the rack or CDU button, or press Escape |
+| Pause the animation | Use the playback control |
+
+Try **IT rack**, **Cold plate**, then **Heat path**. For the two coolant circuits, open a **CDU**, then its **plate heat exchanger**. Rack isolation is a manually selected example. Equipment geometry, flow markings and heat paths are illustrative.
+
+## Build from source
+
+The editable web project lives in `dist/`. Its modules use native ES imports with a local copy of Three.js. To inspect it as a site, serve that directory with a static HTTP server. For example, run `python -m http.server 8080 --bind 127.0.0.1 --directory dist` and open http://127.0.0.1:8080/.
+
+### Single-file HTML
+
+Use Node.js 20 or newer. No npm installation is needed.
+
+```sh
+node scripts/test.mjs
+```
+
+This creates `build/TCS-Explorer.html` and checks that the embedded modules, fonts and third-party notices match the source. It also checks the cutaway definitions and interactive component markers.
+
+### Windows x64
+
+Use Node.js 20+, Python 3.10+ and Zig 0.14.1. The same build command works from a Linux development machine or Windows.
+
+```sh
+python scripts/windows.py
+```
+
+The script downloads the pinned Microsoft WebView2 SDK from NuGet, verifies its SHA-256, builds the Windows application and creates `build/TCS-Explorer-Windows-x64.zip`. To supply a local package and compiler, pass `--sdk path/to/microsoft.web.webview2.1.0.2903.40.nupkg --zig path/to/zig`.
+
+The desktop host loads a local file using WebView2. It runs as the current user and stores WebView2 profile data in `%LOCALAPPDATA%\TCS Explorer\WebView2`. The app has no telemetry, server, account or embedded credentials.
+
+## Before a release
+
+1. Check normal and reduced-motion playback on the full loop.
+2. Inspect the cold plate inside a rack, switch to Heat path and return to the same rack.
+3. Try a rack isolation and reset. Inspect the CDU pumps and the two heat exchanger circuits.
+4. On a Windows x64 computer with WebView2, extract into a folder with spaces and test launch, resize, pause, resume and exit while offline.
+
+Three.js and IBM Plex Sans notices are in `dist/THREE-LICENSE.txt` and `dist/fonts/OFL.txt`. The Windows ZIP includes the Microsoft WebView2 redistribution notices in `Licenses/`.

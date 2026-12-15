@@ -1,0 +1,27 @@
+TCS Explorer  |  Windows x64  |  1.0.0
+
+1. Choose Extract All in File Explorer.
+2. Keep the extracted files in one folder.
+3. Open TCS-Explorer.exe. The app uses Microsoft Edge WebView2.
+
+You can also open TCS-Explorer.html directly in a current version of
+Microsoft Edge or Google Chrome. It contains the full offline model.
+Use this option if the runtime is missing or your organization blocks
+unsigned applications. This build of TCS-Explorer.exe is unsigned.
+
+The desktop app stores its WebView2 profile in the TCS Explorer folder
+under local application data. No separate server or login is required.
+The downloaded copy is a snapshot. Anyone with the files can open it.
+
+EXPLORE THE LOOP
+
+Drag to orbit. Scroll to zoom. Shift-drag to pan. Use the Parts button
+to find a component. Click a plus sign to see inside it.
+
+Try opening an IT rack and then one of its cold plates. Choose Heat path
+to separate the layers. Click a CDU to explore its pumps and exchanger.
+The left and right arrow keys step through parts. Use Escape to
+leave a cutaway or close details.
+
+The model illustrates how equipment works. Actual equipment, controls
+and operating conditions vary by installation.

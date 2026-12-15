@@ -1,0 +1,621 @@
+import {flight,ease,panelChange} from './travel.js'
+import * as T from './three.js'
+import {projectArrows,paintArrows} from './arrows.js'
+import {build,supply,hot} from './model.js'
+import {renderer} from './graphics.js'
+import {systemMarkers,clearMarkers} from './markers.js'
+import {inspect,openings} from './inspection.js'
+import {description} from './content.js'
+
+const $=id=>document.getElementById(id)
+const {group,parts,routes}=build()
+let canvas=$('model')
+const stage=$('stage'),flow=$('flow'),ctx=flow.getContext('2d'),panel=$('panel'),tip=$('tip')
+let draw=renderer(canvas,group)
+const camera=new T.OrthographicCamera(-1,1,1,-1,.05,150)
+const V=(...p)=>new T.Vector3(...p),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+const index=['cduA','trainA','supply','branchA1','shutA1','rackA1','plateA1','rropeA1','evA1','rshutA1','return','air','vent-r','buffer','cdureturn','exp','drain','drain-a','bypass']
+const insideKeys=['filter','pump','hx','facility','control','crope']
+const rackKinds=['branch','shut','rack','plate','rrope','ev','rshut']
+const rackInterior=['rack','plate','rrope']
+let isolated=''
+const sections=index.filter(id=>openings[parts[id].kind])
+const systemLabel=stage.getAttribute('aria-label')
+const world=$('world')
+let outgoing=null,cutLevel=0,oldLevel=0,worldLevel=1,overview=null,highlight=''
+let cut=null,cutParent='',sectionRack='A1',ventChoice='vent-r',plateIndex=-1
+let autoFit=true,unit='',field={spans:[],ends:[]}
+const layout=systemMarkers(parts,activateMarker,group)
+const names={cdu:'CDU',train:'CDU train',rack:'IT rack'}
+const onMobile=()=>matchMedia('(max-width:760px)').matches&&!matchMedia('(max-height:500px) and (orientation:landscape)').matches
+let W,H,dpr,view,animation,dirty=true,quick=false,idle,hover='',chosen='',playing=!reduce.matches,clock=.177,last=0,low=false,menu=false,active=[]
+const direction=v=>V(Math.sin(v.yaw)*Math.cos(v.el),Math.sin(v.el),Math.cos(v.yaw)*Math.cos(v.el))
+const right=v=>V(Math.cos(v.yaw),0,-Math.sin(v.yaw))
+const up=v=>direction(v).cross(right(v))
+let extents
+function homeView(orbit=null){
+ const tall=H/W>1.25
+ const base=orbit?{yaw:orbit.yaw,el:orbit.el}:{yaw:tall?-1.19:-.572,el:tall?.83:.316}
+ const R=right(base),U=up(base)
+ let lx=Infinity,hx=-Infinity,ly=Infinity,hy=-Infinity
+ if(!extents){
+   extents=[]
+   for(const m of group.children){
+     if(m.userData.layer==='inside'||m.userData.layer==='interior')continue
+     const b=m.geometry.boundingBox
+     if(!b||m.material.map)continue
+     for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])extents.push(V(x,y,z))
+   }
+ }
+ for(const p of extents){
+   const h=p.dot(R),v=p.dot(U)
+   lx=Math.min(lx,h);hx=Math.max(hx,h);ly=Math.min(ly,v);hy=Math.max(hy,v)
+ }
+ const target=V(0,1.95,0)
+ target.addScaledVector(R,(lx+hx)*.5-target.dot(R));target.addScaledVector(U,(ly+hy)*.5-target.dot(U))
+ const size=Math.min((W*(tall?.959:.91))/(hx-lx), (H-67)*.911/(hy-ly))
+ return {...base,target,scale:size,cx:W/2,cy:(H-53)*.5}
+}
+function detailView(id){
+ let p=parts[id]
+ if(cut&&p.kind==='plate'&&plateIndex>=0){
+   const [x,,z]=p.spot
+   p={...p,spot:[x,.529+.482*plateIndex,z],span:.93}
+ }
+ if(unit&&id==='cdu'+unit)p={...p,yaw:-1.483,el:.19,span:3.53,spot:[-5.85,1.367,p.spot[2]]}
+ if(isolated){
+   const [x,,z]=parts['rack'+isolated].spot
+   p={spot:[x,2.075,z+Math.sign(z)*.42],span:4.61,el:.158,yaw:z>0?-.20:Math.PI-.20}
+ }
+ const mobile=onMobile(),box=panel.getBoundingClientRect()
+ const available=mobile?W:box.left,upper=mobile?57:0,lower=mobile?box.top:H-67
+ const aw=Math.max(available-20,120),ah=Math.max(lower-upper-14,92)
+ let scale=Math.min(aw,ah)/p.span
+ if(['supply','return'].includes(id))scale=Math.min(aw/p.span,ah/(id==='return'?5.77:4.25))
+ return {target:V(...p.spot),scale,el:p.el,yaw:p.yaw,cx:available/2,cy:(upper+lower)/2}
+}
+let shown=null,gliding=false,minScale=0
+function dropOutgoing(){
+ outgoing?.dispose();outgoing=null;oldLevel=0
+}
+function setWorld(value){
+ worldLevel=value
+ world.style.opacity=String(value)
+}
+function wash(q){
+ for(const mesh of active){
+   const data=mesh.userData
+   data.wash=mix(data.from??0,data.to??0,q)
+ }
+}
+function settle(){
+ dropOutgoing()
+ setWorld(cut?0:1)
+ cutLevel=cut?1:0
+ animation=null
+ wash(1)
+ stage.classList.remove('travelling')
+}
+function interrupt(){
+ if(!animation)return
+ view=cut?animation.end:{...shown,target:shown.target.clone()}
+ settle();request()
+}
+function moveTo(to,instant=false){
+ gliding=false
+ hideTip()
+ if(instant||!view||reduce.matches){settle();view=to;request(false);return}
+ const start=shown||view
+ const move=flight(start,to,Math.min(W,H))
+ const direct=!!(cut&&outgoing),same=start.target.distanceTo(to.target)<.04
+ const duration=direct?595:Math.max(cut||outgoing?690:0,move.duration+(cut||outgoing?155:0))
+ animation={move,end:to,elapsed:0,prev:performance.now(),duration,old:oldLevel,
+            initial:worldLevel,entry:direct?.10:same?.05:.45,exit:direct?.86:same?.92:.48}
+ if(to!==shown){
+   stage.classList.add('travelling')
+   clearMarkers()
+ }
+}
+function advance(t){
+ const a=animation
+ // Protect the first frame from setup cost. Keep real elapsed time even
+ // on slower renderers, bounding only outright stalls and tab resumes.
+ a.elapsed+=clamp(t-a.prev,0,a.elapsed?Math.max(105,a.duration*.22):65);a.prev=t
+ const f=clamp(a.elapsed/a.duration,0,1)
+ const enter=ease((f-a.entry)/(1-a.entry)),exit=ease(f/a.exit)
+ view=a.move.pose(f)
+ wash(ease(f))
+ cutLevel=cut?enter:0
+ setWorld(cut?a.initial*(1-enter):a.initial+(1-a.initial)*exit)
+ if(outgoing){
+   oldLevel=a.old*(1-exit)
+   if(oldLevel>.001)outgoing.tick(t,oldLevel)
+   else dropOutgoing()
+ }
+ if(f>=1){view=a.end;settle()}
+ else if(f>.78)stage.classList.remove('travelling')
+ request(f<1)
+}
+function request(fast=true){
+ dirty=true;quick=fast;clearTimeout(idle)
+ if(fast&&!animation)idle=setTimeout(()=>{quick=false;dirty=true},115)
+}
+function render(dt){
+ if(gliding&&shown&&!reduce.matches){
+   const k=1-Math.exp(-Math.max(.001,dt)*29)
+   const delta=Math.max(Math.abs(view.yaw-shown.yaw)*550,Math.abs(view.el-shown.el)*550,Math.abs(Math.log(view.scale/shown.scale))*500,shown.target.distanceTo(view.target)*view.scale)
+   if(delta<.14)gliding=false
+   else{
+     for(const key of ['yaw','el','cx','cy'])shown[key]=mix(shown[key],view[key],k)
+     shown.target.lerp(view.target,k)
+     shown.scale=Math.exp(mix(Math.log(shown.scale),Math.log(view.scale),k))
+   }
+ }else gliding=false
+ if(!gliding)shown={...view,target:view.target.clone()}
+ const v=shown
+ const ratio=draw.gpu?Math.min(Math.max(1.25,dpr),Math.sqrt(3500000/(W*H))):
+   quick||gliding?Math.min(1,Math.sqrt(540000/(W*H))):Math.min(Math.max(1.5,dpr),Math.sqrt(3200000/(W*H)))
+ const w=Math.round(W*ratio),h=Math.round(H*ratio)
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ camera.left=-v.cx/v.scale;camera.right=(W-v.cx)/v.scale
+ camera.top=v.cy/v.scale;camera.bottom=-(H-v.cy)/v.scale
+ camera.position.copy(v.target).addScaledVector(direction(v),50)
+ camera.lookAt(v.target);camera.updateProjectionMatrix();camera.updateMatrixWorld()
+ draw(camera,quick||gliding,clock,low,v.scale)
+ if(!cut&&!stage.classList.contains('travelling'))layout(camera,W,H,chosen,unit,chosen?panel.getBoundingClientRect():null,onMobile(),isolated)
+ if(!draw.gpu)field=projectArrows({routes,view:v,normal:direction(v),R:right(v),U:up(v),draw,rx:w/W,ry:h/H,low,
+  visible:({layer,id})=>layer==='interior'?unit&&parts[id].unit===unit:layer!=='inside'||isOpen(id),
+  related:(id,layer,route)=>highlight?pathMatches(id,route):!chosen||(isRelated(id,chosen)&&!(chosen==='cdureturn'&&layer==='feed'))})
+ dirty=gliding
+}
+function resize(){
+ const before=W
+ autoFit=!chosen;W=stage.clientWidth;H=stage.clientHeight;dpr=Math.min(2,window.devicePixelRatio||1)
+ minScale=homeView().scale*.50
+ if(draw.gpu)flow.hidden=true
+ else{flow.width=Math.round(W*dpr);flow.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+ if(overview&&before)overview=homeView(overview)
+ if(cut)cut.resize(W,H,onMobile(),panel.getBoundingClientRect())
+ moveTo(chosen?detailView(chosen):homeView(before?shown:null),true)
+ if(cut)shown=view
+}
+function flowFrame(){
+ ctx.clearRect(0,0,W,H)
+ paintArrows(ctx,field,clock)
+}
+function tick(t){
+ const dt=last?Math.max(0,Math.min(.09,(t-last)/1000)):0
+ last=t
+ if(animation)advance(t)
+ if(cut){
+   if(cutLevel>0)cut.tick(t,cutLevel)
+   if(worldLevel<=.001){
+     shown=view
+     requestAnimationFrame(tick);return
+   }
+ }
+ if(draw.gpu&&draw.overloaded(t,playing||dirty)){
+   ({canvas,draw}=draw.fallback())
+   flow.hidden=false
+   flow.width=Math.round(W*dpr);flow.height=Math.round(H*dpr)
+   ctx.setTransform(dpr,0,0,dpr,0,0)
+   dirty=true
+ }
+ if(playing)clock+=dt
+ const changed=dirty
+ if(changed)render(dt)
+ else if(playing&&draw.gpu)draw(camera,false,clock,low,shown.scale,false)
+ if(!draw.gpu&&(changed||playing))flowFrame()
+ requestAnimationFrame(tick)
+}
+const isOpen=id=>!!chosen&&(!!isolated||rackInterior.includes(parts[chosen]?.kind))&&id.slice(-2)===chosen.slice(-2)
+function isRelated(id,key){
+ if(!key)return false
+ if(id===key)return true
+ if(isolated&&id.endsWith(isolated)&&rackKinds.includes(parts[id].kind))return true
+ if(unit&&key==='cdu'+unit&&parts[id].unit===unit)return true
+ if(key==='cdureturn'&&['trainA','trainB'].includes(id))return true
+ if(key==='return'&&id==='air')return true
+ if(key==='air'&&id==='vent-a'||parts[id].vessel===key)return true
+ if(key==='exp'&&id==='cdureturn')return true
+ if(key==='bypass'&&['supply','return'].includes(id))return true
+ const type=parts[key].kind,n=key.slice(-2)
+ if(type==='branch')return id==='shut'+n||id==='rshut'+n||id==='ev'+n
+ if(type==='rack')return id==='plate'+n||id==='rrope'+n
+ if(['shut','rshut','ev'].includes(type))return id==='branch'+n
+ if(type==='train')return id==='cdu'+key.slice(-1)
+ return false
+}
+const pathType=p=>p.id==='vent-s'||['supply','shut'].includes(p.kind)?'supply':
+   ['return','rshut','ev','air','vent','drain','cdureturn','buffer','pump','filter','exp'].includes(p.kind)?'return':''
+function pathMatches(id,route){
+ if(route)return route.mode==='bypass'||(route.c===(highlight==='supply'?supply:hot))
+ return pathType(parts[id])===highlight||['cdu','rack','bypass'].includes(parts[id].kind)
+}
+function choosePath(name){
+ highlight=highlight===name?'':name
+ for(const key of ['supply','return'])$(key+'Key').setAttribute('aria-pressed',String(highlight===key))
+}
+for(const key of ['supply','return'])$(key+'Key').onclick=()=>{
+ if(chosen)return
+ interrupt()
+ choosePath(key);sceneState(true)
+ moveTo(shown||view)
+ if(animation)animation.duration=290
+}
+function sceneState(animate=false){
+ active=[]
+ // A stopped branch has no supply, return, manifold or cold plate flow.
+ // This state belongs only to the current rack isolation illustration.
+ for(const route of routes)route.stopped=!!isolated&&route.mode==='rack'&&route.id.endsWith(isolated)
+ for(const mesh of group.children){
+   const {id,layer,original}=mesh.userData
+   const shut=!!isolated&&id.endsWith(isolated)
+   mesh.visible=layer==='aligned'?!shut:layer==='across'?shut:layer==='enclosure'?id!=='cdu'+unit:layer==='interior'?!!unit&&id.endsWith(unit):layer==='closed'?!low:layer==='open'?low:layer==='door'?!isOpen(id):layer==='inside'?isOpen(id):true
+   if(!mesh.visible)continue
+   active.push(mesh)
+   const c=mesh.material.color.copy(original)
+   const data=mesh.userData
+   data.from=data.wash||0
+   data.to=0
+   if(chosen&&(!isRelated(id,chosen)||chosen==='cdureturn'&&layer==='feed')){
+    if(mesh.material.map){mesh.visible=false;active.pop();continue}
+    const nearby=unit&&(id==='cdu'+unit||parts[id].unit===unit)
+    const adjacent=chosen.slice(-2)===id.slice(-2)&&rackKinds.includes(parts[id].kind)
+    data.to=(nearby||adjacent) ? .42 : .79
+   }
+   if(highlight&&!pathMatches(id,data.route))data.to=.81
+   else if(highlight&&['cdu','rack'].includes(parts[id]?.kind))data.to=.46
+   if(draw.gpu&&hover===id){data.to=0;c.copy(original).multiplyScalar(1.15).addScalar(.026)}
+   data.wash=animate?data.from:data.to
+ }
+ request(false)
+}
+function populate(){
+ const p=parts[chosen],desc=description(p,low)
+ const open=unit&&p.kind==='cdu'
+ const viewingInside=document.body.classList.contains('inspect')
+ $('overview').hidden=viewingInside
+ $('actions').prepend($('cabinet'))
+ $('name').textContent=open?'Inside CDU '+unit:p.vessel?parts[p.vessel].name+' drain':p.name
+ const title=chosen==='vent-a'?'automatic vent':openings[p.kind]
+ $('cabinet').title=''
+ $('cabinet').hidden=!(p.kind==='cdu'||p.unit||title)
+ $('cabinet').textContent=title?'Open '+title:p.unit?'Back to open CDU '+unit:open?'Close CDU '+unit:'Open CDU '+chosen.slice(-1)
+ $('backUnit').hidden=!(p.unit&&title)
+ if(p.unit&&title)$('backUnit').textContent='Back to CDU '+unit
+ const row=chosen.slice(-2)
+ const links=open?insideKeys:p.kind==='rack'?['plate','rrope']:p.kind==='branch'?['shut','ev','rshut']:[]
+ $('insideGroup').hidden=!links.length||!!isolated
+ if(links.length){
+  if(open)desc[0]='The CDU circulates coolant through the racks and transfers their heat to facility water.'
+  $('groupHeading').textContent=open?'Inside the cabinet':p.kind==='rack'?'Inside the rack':'Valves on this rack'
+  $('internals').replaceChildren()
+  for(const kind of links){
+   const id=kind+(open?unit:row),b=document.createElement('button')
+   b.textContent=parts[id].name
+   b.onclick=()=>kind==='plate'?openSection(id):select(id)
+   $('internals').append(b)
+  }
+ }
+ const sense=p.kind==='rrope'||p.kind==='crope'
+ if(p.kind==='rrope'||p.kind==='plate'){
+   $('backUnit').hidden=false
+   $('backUnit').textContent='Back to rack '+row
+ }
+ $('isolate').hidden=!rackKinds.includes(p.kind)||viewingInside||p.kind==='plate'
+ $('isolate').textContent=isolated?'Reset demonstration':'Show rack isolation'
+ $('howTitle').textContent=isolated?'Valve positions':sense?'How it detects a leak':'How it works'
+ $('whereTitle').textContent=isolated?'What stays connected':sense?'Why it’s here':'In the loop'
+ if(isolated){
+   $('name').textContent='Rack '+isolated+' isolated'
+   desc[0]='In this example, a leak has been detected at the rack. Both electric shutoffs are closed.'
+   desc[1]='The red bars mark the closed valves. The supply stops feeding the rack. The return shutoff above the Energy Valve blocks flow back from the shared return header.'
+   desc[2]='The other racks continue to circulate coolant. The isolated rack can still contain pressurized liquid.'
+   $('cabinet').hidden=$('backUnit').hidden=true
+ }
+ ;['purpose','how','where'].forEach((id,i)=>$(id).textContent=desc[i])
+ $('demo').hidden=chosen!=='bypass'||document.body.classList.contains('inspect')
+ $('demo').textContent=low?'Restore rack demand':'Reduce rack demand'
+ for(const button of $('items').children)button.setAttribute('aria-current',String(p.kind==='drain'?button.dataset.id===chosen:parts[button.dataset.id].kind===p.kind))
+ $('copy').scrollTop=0
+}
+function endSection(closing=false){
+ const combined=1-(1-oldLevel)*(1-cutLevel)
+ cut.detach(closing)
+ if(!reduce.matches&&cutLevel>oldLevel){
+   dropOutgoing();outgoing=cut;oldLevel=cutLevel
+ }else cut.dispose()
+ if(outgoing)oldLevel=combined
+ cut=null;cutLevel=0
+ document.body.classList.remove('inspect')
+ stage.setAttribute('aria-label',systemLabel)
+ $('copy').setAttribute('aria-live','polite')
+ $('home').title='Fit system (Esc)';$('home').setAttribute('aria-label','Fit system')
+ play(playing)
+}
+function activateMarker(id,slot=-1){
+ const p=parts[id]
+ if(p.kind==='cdu')select(id,true)
+ else if(openings[p.kind])openSection(id,'',slot)
+ else select(id)
+}
+function reveal(){
+ if(reduce.matches||!chosen)return
+ for(const el of [$('name'),$('copy')]){
+   el.getAnimations().forEach(a=>a.cancel())
+   el.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],
+     {duration:275,easing:'cubic-bezier(.18,.72,.26,1)'})
+ }
+}
+function remember(){
+ if(!chosen&&!overview){
+   const v=shown||view
+   overview={...v,target:v.target.clone(),autoFit}
+ }
+ if(highlight)choosePath('')
+}
+function closeSection(){
+ if(cutParent)openSection(cutParent)
+ else select(chosen)
+}
+function openSection(id,parent='',slot=-1){
+ const finishPanel=panelChange(panel)
+ remember()
+ panel.hidden=false;panel.inert=false;document.body.classList.add('detail')
+ clearMarkers()
+ toggleMenu(false);hideTip();hoverEvent=null;hover=''
+ if(cut)endSection()
+ cutParent=parent
+ const p=parts[id]
+ unit=p.unit||'';chosen=id;low=false;isolated=''
+ plateIndex=p.kind==='plate'?slot:-1
+ if(p.kind==='ev'||p.kind==='plate')sectionRack=id.slice(-2)
+ if(p.kind==='vent')ventChoice=id
+ document.body.classList.add('inspect')
+ panel.classList.add('cut-info')
+ $('copy').setAttribute('aria-live','off')
+ populate()
+ $('middle').append($('cabinet'))
+ $('cabinet').textContent=parent?'Back':'Overview'
+ $('cabinet').title=parent?'Back to '+parts[parent].name.toLowerCase():('View '+p.name.toLowerCase()+' in the system')
+ $('home').title='Reset cutaway view';$('home').setAttribute('aria-label','Reset cutaway view')
+ $('previous').textContent=unit?'CDU '+unit:'Previous'
+ $('next').textContent=unit?(p.kind==='pump'?'Heat exchanger':'Pump'):'Next'
+ if(p.kind==='plate'){
+   $('name').textContent='Cold plate'
+   $('cabinet').textContent='Rack '+sectionRack
+   $('cabinet').title='Back to rack '+sectionRack
+ }
+ if(unit){
+   $('backUnit').hidden=true
+   if(p.kind==='pump')$('name').textContent='Circulation pump'
+ }
+ stage.setAttribute('aria-label',$('name').textContent+' cutaway. Select an internal part. Drag to tilt, scroll to zoom, shift-drag to pan. Escape closes the cutaway.')
+ const layer=outgoing?.layer==='sectionCanvas'?'sectionAlt':'sectionCanvas'
+ cut=inspect(p.kind,!reduce.matches,child=>openSection(child,id),layer)
+ sceneState(true)
+ moveTo(detailView(id))
+ cut.resize(W,H,onMobile(),panel.getBoundingClientRect())
+ play(cut.playing)
+ cut.tick(performance.now(),cutLevel);finishPanel();reveal()
+ $('copy').scrollTop=0
+}
+function select(id,keep=false,reset=false){
+ const finishPanel=panelChange(panel)
+ if(id)remember()
+ else if(highlight)choosePath('')
+ const restore=id||reset?null:overview
+ if(!id)overview=null
+ if(cut)endSection(!id)
+ toggleMenu(false)
+ hover='';hideTip()
+ chosen=id;autoFit=!id&&(restore?.autoFit??true);low=false;isolated=''
+ unit=parts[id]?.unit||(keep&&parts[id]?.kind==='cdu'?id.slice(-1):'')
+ panel.hidden=!id;panel.inert=!id;document.body.classList.toggle('detail',!!id)
+ if(id){
+   panel.classList.remove('cut-info')
+   $('mechanism').hidden=true
+   $('previous').textContent='Previous';$('next').textContent='Next'
+   populate()
+ }else for(const el of $('items').children)el.removeAttribute('aria-current')
+ sceneState(true)
+ moveTo(id?detailView(id):restore||homeView())
+ finishPanel();reveal()
+}
+$('backUnit').onclick=()=>unit?select('cdu'+unit,true):select('rack'+chosen.slice(-2))
+$('isolate').onclick=()=>{
+ if(!chosen||cut||!rackKinds.includes(parts[chosen].kind))return
+ const finishPanel=panelChange(panel)
+ isolated=isolated?'':chosen.slice(-2)
+ hover='';hoverEvent=null
+ populate();sceneState(true)
+ moveTo(detailView(chosen));finishPanel();reveal()
+}
+$('cabinet').onclick=()=>{
+ if(cut&&parts[chosen].kind==='plate')select('rack'+sectionRack)
+ else if(cut)closeSection()
+ else if(openings[parts[chosen].kind])openSection(chosen)
+ else if(parts[chosen].unit)select('cdu'+unit,true)
+ else select(chosen,!unit)
+}
+function next(n){
+ if(cut?.step(n))return
+ if(cut&&unit){
+   if(n<0)select('cdu'+unit,true)
+   else openSection((parts[chosen].kind==='pump'?'hx':'pump')+unit)
+   return
+ }
+ if(cut){
+   const i=sections.includes(chosen)?sections.indexOf(chosen):sections.findIndex(id=>parts[id].kind===parts[chosen].kind)
+   const dest=sections[(i+n+sections.length)%sections.length]
+   openSection(['plateA1','evA1'].includes(dest)?dest.slice(0,-2)+sectionRack:dest==='vent-r'?ventChoice:dest)
+   return
+ }
+ if(unit){
+  const order=['cdu',...insideKeys],i=order.indexOf(parts[chosen].kind)
+  select(order[(i+n+order.length)%order.length]+unit,true);return
+ }
+ let i=index.includes(chosen)?index.indexOf(chosen):index.findIndex(k=>parts[k].kind===parts[chosen]?.kind)
+ const id=index[(i+n+index.length)%index.length]
+ let use=id
+ if(chosen&&rackKinds.includes(parts[chosen].kind)&&id.endsWith('A1'))use=id.slice(0,-2)+chosen.slice(-2)
+ if(chosen==='cduB'&&id==='trainA')use='trainB'
+ if(chosen==='trainB'&&id==='cduA')use='cduB'
+ select(use)
+}
+function toggleMenu(open){
+ menu=open;$('menu').hidden=!open;$('list').setAttribute('aria-expanded',String(open));hideTip()
+ if(open)$('items').querySelector('button').focus({preventScroll:true})
+}
+for(const id of index){
+ const p=parts[id],b=document.createElement('button'),tag=document.createElement('small')
+ b.dataset.id=id;b.textContent=p.vessel?parts[p.vessel].name+' drain':names[p.kind]||p.name;tag.textContent=p.tag;b.append(tag)
+ b.onclick=()=>{select(id);$('close').focus({preventScroll:true})}
+ $('items').append(b)
+}
+function play(run){
+ if(cut)cut.play(run)
+ else playing=run
+ const title=(run?'Pause':'Play')+(cut?' cycle':' flow')
+ $('play').querySelector('span').textContent=cut?(run?'Pause':'Play'):'Flow'
+ $('play').setAttribute('aria-label',title);$('play').title=title+' (Space)'
+ $('pauseicon').setAttribute('d',run?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4L20 12 6 20Z')
+}
+$('demo').onclick=()=>{low=!low;populate();play(true);sceneState()}
+$('play').onclick=()=>play(!(cut?cut.playing:playing))
+$('home').onclick=()=>cut?cut.fit():select('',false,true)
+$('close').onclick=()=>select('')
+$('previous').onclick=()=>next(-1);$('next').onclick=()=>next(1)
+$('cancel').onclick=()=>{toggleMenu(false);$('list').focus()}
+$('list').onclick=()=>toggleMenu(!menu)
+document.addEventListener('pointerdown',e=>{if(menu&&!e.target.closest('#list,#menu,#stage'))toggleMenu(false)})
+const ray=new T.Raycaster(),coords=new T.Vector2()
+function pick(x,y,pad=false){
+ if(cut)return cut.pick(x,y,pad)
+ const owned=draw.owner(x*canvas.width/W,y*canvas.height/H)
+ if(owned||draw.gpu||!pad)return owned
+ const pts=pad?[[0,0],[-5,0],[5,0],[0,-5],[0,5]]:[[0,0]]
+ for(const [a,b] of pts){
+  coords.set(2*(x+a)/W-1,1-2*(y+b)/H)
+  ray.setFromCamera(coords,camera)
+  const h=ray.intersectObjects(active,false)[0]
+  if(h)return h.object.userData.id
+ }
+ return ''
+}
+let pointers=new Map(),moved=false,down=null,hoverEvent,hoverFrame
+function hideTip(){
+ tip.hidden=true
+ if(hover){hover='';if(!cut&&draw.gpu)sceneState()}
+ stage.style.cursor='grab'
+}
+function hoverAt(){
+ hoverFrame=0
+ if(!hoverEvent||animation||gliding||pointers.size||menu||hoverEvent.target.closest('.pin'))return
+ const {clientX:x,clientY:y}=hoverEvent,id=pick(x,y)
+ if(hover!==id){
+   hover=id
+   if(!cut&&draw.gpu)sceneState()
+   if(id)tip.textContent=cut?cut.labels[id][0]:parts[id].name
+ }
+ tip.hidden=!id
+ if(!id){stage.style.cursor='grab';return}
+ stage.style.cursor='pointer'
+ tip.style.left=clamp(x+13,5,W-tip.offsetWidth-6)+'px'
+ tip.style.top=(y>53?y-tip.offsetHeight-12:y+19)+'px'
+}
+function zoom(amount,x,y){
+ interrupt();autoFit=false;hideTip()
+ if(cut){cut.magnify(amount,x,y);return}
+ x??=view.cx;y??=view.cy
+ const old=view.scale
+ gliding=true
+ view.scale=clamp(old*amount,minScale,Math.min(W,H)*2.5)
+ const f=1/old-1/view.scale
+ view.target.addScaledVector(right(view),(x-view.cx)*f).addScaledVector(up(view),(view.cy-y)*f)
+ request()
+}
+$('less').onclick=()=>zoom(.79);$('more').onclick=()=>zoom(1/.79)
+function pan(dx,dy){
+ if(cut){cut.pan(dx,dy);return}
+ autoFit=false
+ view.target.addScaledVector(right(view),-dx/view.scale).addScaledVector(up(view),dy/view.scale)
+}
+function pinch(){
+ const [a,b]=[...pointers.values()]
+ return [Math.hypot(a[0]-b[0],a[1]-b[1])||1,(a[0]+b[0])/2,(a[1]+b[1])/2]
+}
+stage.addEventListener('pointerdown',e=>{
+ if(menu){toggleMenu(false);return}
+ const marker=e.target.closest('.pin')
+ stage.setPointerCapture(e.pointerId);hideTip()
+ pointers.set(e.pointerId,[e.clientX,e.clientY])
+ down={marker,x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button===2||e.button===1}
+ moved=pointers.size>1
+ stage.style.cursor='grabbing'
+})
+stage.addEventListener('pointermove',e=>{
+ if(!pointers.has(e.pointerId)){
+  if(e.target.closest('.pin')){if(hover)hideTip();hoverEvent=null;return}
+  if(e.pointerType==='mouse'){hoverEvent=e;if(!hoverFrame)hoverFrame=requestAnimationFrame(hoverAt)}
+  return
+ }
+ const [x,y]=pointers.get(e.pointerId),dx=e.clientX-x,dy=e.clientY-y
+ if(!moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<4)return
+ if(!moved)stage.classList.add('dragging')
+ moved=true
+ interrupt()
+ if(!cut)gliding=true
+ const before=pointers.size===2?pinch():null
+ pointers.set(e.pointerId,[e.clientX,e.clientY])
+ if(before){
+  const after=pinch();zoom(after[0]/before[0],after[1],after[2]);pan(after[1]-before[1],after[2]-before[2])
+ }else if(down.pan)pan(dx,dy)
+ else if(cut)cut.turn(dx,dy)
+ else {view.yaw-=dx*.007;view.el=clamp(view.el+dy*.0055,.028,1.556);if(autoFit)view=homeView(view)}
+ request()
+})
+function finish(e){
+ if(!pointers.delete(e.pointerId))return
+ if(!pointers.size){
+  stage.classList.remove('dragging')
+  stage.style.cursor='grab'
+  if(!moved&&e.type==='pointerup'&&e.button===0){
+   if(down.marker){if(down.marker.isConnected&&!down.marker.inert)down.marker.click();return}
+   if(animation&&stage.classList.contains('travelling'))return
+   const id=pick(e.clientX,e.clientY,e.pointerType!=='mouse')
+   if(cut)cut.focus(id)
+   else if(id||chosen)select(id,!!unit&&id==='cdu'+unit)
+  }else request(false)
+ }
+}
+stage.addEventListener('pointerup',finish);stage.addEventListener('pointercancel',finish)
+stage.addEventListener('lostpointercapture',finish)
+stage.addEventListener('pointerleave',()=>{hoverEvent=null;if(!pointers.size)hideTip()})
+stage.addEventListener('contextmenu',e=>e.preventDefault())
+stage.addEventListener('wheel',e=>{
+ e.preventDefault()
+ zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-320,320)*.0014),e.clientX,e.clientY)
+},{passive:false})
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.key==='Escape'){if(menu){toggleMenu(false);$('list').focus()}else if(cut)closeSection();else if(isolated)$('isolate').click();else if(parts[chosen]?.kind==='rrope')select('rack'+chosen.slice(-2));else if(unit)select('cdu'+unit,!!parts[chosen].unit);else select('')}
+ else if(e.key==='p'||e.key==='P')toggleMenu(!menu)
+ else if(e.key==='+'||e.key==='=')zoom(1.2)
+ else if(e.key==='-')zoom(1/1.2)
+ else if(e.key===' '&&e.target.tagName!=='BUTTON')play(!(cut?cut.playing:playing))
+ else if(e.key.startsWith('Arrow')&&!menu){
+  if(chosen&&['ArrowRight','ArrowLeft'].includes(e.key))next(e.key==='ArrowRight'?1:-1)
+  else if(cut)cut.turn(0,e.key==='ArrowUp'?17:-17)
+  else{
+   interrupt();gliding=true;view.yaw+=e.key==='ArrowLeft'?.15:e.key==='ArrowRight'?-.15:0
+   view.el=clamp(view.el+(e.key==='ArrowUp'?.09:e.key==='ArrowDown'?-.09:0),.028,1.556);if(autoFit)view=homeView(view);request()
+  }
+ }else return
+ e.preventDefault()
+})
+document.addEventListener('visibilitychange',()=>{last=0})
+window.addEventListener('resize',resize)
+sceneState();resize();play(playing);tick(performance.now())

@@ -1,0 +1,566 @@
+import * as T from './three.js'
+import {RoundedBoxGeometry} from './rounded.js'
+
+// Metres, schematic proportions. +Y is up, +Z is the near row.
+// All runs follow flow order. Each mesh has an equipment ID for picking.
+export const supply=0x247eae,hot=0xd16a41
+export function build(){
+const group=new T.Group(), feet=group.userData.feet=[], routes=[],parts={},batches=new Map(),textures=[]
+const V=(...p)=>new T.Vector3(...p),Y=V(0,1,0),Z=V(0,0,1),X=V(1,0,0)
+const blue=supply,ink=0x293c49,black=0x182833,coal=0x405565,graph=0x506574,steel=0xa4b6bf,bright=0xd4dfe4,white=0xe6ebed,silver=0xbbc9cf,gold=0xbe9148,orange=0xdd903c,seal=0x314855,brass=0x9d753d,light=0x6ccbc1
+const yellow=0xffc632,connector=0x283844
+let id,layer=''
+function part(key,tag,name,spot,span,yaw=-.50,el=.43,kind=key){
+ id=key;parts[key]={id,tag,name,spot,span,yaw,el,kind}
+}
+function geom(g,pos,c,q=null,scale=null){
+ const key=[id,layer,c].join('/')
+ if(!batches.has(key))batches.set(key,{id,layer,c,positions:[],normals:[],indices:[]})
+ const b=batches.get(key),off=b.positions.length/3
+ const p=g.attributes.position,n=g.attributes.normal,t=V(),u=V()
+ for(let i=0;i<p.count;i++){
+  t.fromBufferAttribute(p,i);u.fromBufferAttribute(n,i)
+  if(scale){t.multiply(scale);u.divide(scale).normalize()}
+  if(q){t.applyQuaternion(q);u.applyQuaternion(q)}
+  b.positions.push(t.x+pos.x,t.y+pos.y,t.z+pos.z);b.normals.push(u.x,u.y,u.z)
+ }
+ if(g.index){for(let i=0;i<g.index.count;i++)b.indices.push(off+g.index.getX(i))}
+ else for(let i=0;i<p.count;i++)b.indices.push(off+i)
+}
+function wrap(m,key=id,l=layer){
+ m.userData={id:key,layer:l,original:m.material.color.clone()};m.castShadow=true;m.receiveShadow=true
+ group.add(m)
+}
+const cube=new T.BoxGeometry(),cylCache={}
+function box(x,y,z,w,h,d,c,r=0,angle=0){
+ geom(r?new RoundedBoxGeometry(w,h,d,1,r):cube,V(x,y,z),c,angle?new T.Quaternion().setFromAxisAngle(Z,angle):null,r?null:V(w,h,d))
+}
+function cylinder(a,b,r,c,n=16,r2=r){
+ const t=b.clone().sub(a),len=t.length()
+ if(len<.00001)return
+ const key=n+':'+r2/r
+ const g=cylCache[key]??=new T.CylinderGeometry(r2/r,1,1,n)
+ geom(g,a.clone().lerp(b,.5),c,new T.Quaternion().setFromUnitVectors(Y,t.normalize()),V(r,len,r))
+}
+function drum(x,y,z,r,h,c,n=24,r2=r){cylinder(V(x,y-h/2,z),V(x,y+h/2,z),r,c,n,r2)}
+function ball(x,y,z,w,h,d,c,n=20){geom(new T.SphereGeometry(1,n,Math.max(6,n/2)),V(x,y,z),c,null,V(w,h,d))}
+function collar(p,n,r,len,c,facets=20){
+ cylinder(p.clone().addScaledVector(n,-len/2),p.clone().addScaledVector(n,len/2),r,c,facets)
+}
+function coupling(p,n,r,bolts=false){
+ const at=t=>p.clone().addScaledVector(n,r*t)
+ collar(p,n,r*1.145,r*.91,seal)
+ for(const t of [-.30,.30])collar(at(t),n,r*(bolts?1.52:1.27),r*.42,steel)
+ if(bolts){
+  const a=n.y?X:Y,b=n.clone().cross(a)
+  for(let i=0;i<8;i++){
+    const u=Math.PI*i/4
+    collar(p.clone().addScaledVector(a,Math.cos(u)*r*1.31).addScaledVector(b,Math.sin(u)*r*1.31),n,r*.107,1.26*r,graph,6)
+  }
+ }
+}
+// Constant-radius pipe bends. Straight segments and bends share their end points.
+function pipe(pts,r,c,move=true,bend=r*1.85,mode='normal'){
+ const p=pts.map(a=>V(...a)),path=[p[0]]
+ for(let i=1;i<p.length-1;i++){
+  const corner=p[i],u=p[i-1].clone().sub(corner),v=p[i+1].clone().sub(corner)
+  const R=Math.min(bend,u.length()*.48,v.length()*.48)
+  u.normalize();v.normalize()
+  if(Math.abs(u.dot(v))>.001){path.push(corner);continue}
+  const center=corner.clone().addScaledVector(u,R).addScaledVector(v,R)
+  for(let j=0;j<=8;j++){
+   const a=Math.PI*j/16
+   path.push(center.clone().addScaledVector(v,-R*Math.cos(a)).addScaledVector(u,-R*Math.sin(a)))
+  }
+ }
+ path.push(p.at(-1))
+ const ns=r>.11?22:r>.055?14:10
+ const pos=[],norm=[],idx=[],lengths=[0],course=[]
+ let frame
+ for(let i=0;i<path.length;i++){
+  const a=path[i],u=i?a.clone().sub(path[i-1]).normalize():V(),v=i<path.length-1?path[i+1].clone().sub(a).normalize():V(),axis=u.add(v).normalize()
+  if(!frame) frame=Math.abs(axis.y)<.9?Y.clone():X.clone()
+  const across=axis.clone().cross(frame).normalize()
+  frame=across.clone().cross(axis)
+  for(let j=0;j<ns;j++){
+    if(move)course.push(axis.x,axis.y,axis.z,i?lengths[i-1]+a.distanceTo(path[i-1]):0)
+    const theta=j*Math.PI*2/ns,normal=frame.clone().multiplyScalar(Math.cos(theta)).addScaledVector(across,Math.sin(theta))
+    pos.push(a.x+r*normal.x,a.y+r*normal.y,a.z+r*normal.z);norm.push(...normal.toArray())
+    if(i){
+      let b=i*ns+j,k=i*ns+(j+1)%ns
+      idx.push(b-ns,k-ns,b,k-ns,k,b)
+    }
+  }
+  if(i)lengths.push(lengths.at(-1)+a.distanceTo(path[i-1]))
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));g.setIndex(idx)
+ if(!move){geom(g,V(),c);return}
+ const route={id,path,lengths,total:lengths.at(-1),r,c,mode,layer}
+ routes.push(route)
+ g.setAttribute('course',new T.Float32BufferAttribute(course,4))
+ g.computeBoundingBox();g.computeBoundingSphere()
+ const tube=new T.Mesh(g,new T.MeshPhongMaterial({color:c,specular:0x252728,shininess:32}))
+ wrap(tube);tube.userData.route=route
+}
+function decal(x,y,z,w,h,draw,rotation=0,width=512){
+ const cn=document.createElement('canvas');cn.width=width;cn.height=Math.round(width*h/w)
+ const ctx=cn.getContext('2d');draw(ctx,width,cn.height)
+ const map=new T.CanvasTexture(cn);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+ const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
+ m.position.set(x,y,z);m.rotation.y=rotation;wrap(m);m.castShadow=false;m.receiveShadow=false;textures.push(m)
+}
+function plate(x,y,z,w,h,text,bg='#1f2c34',fg='#f0f4f5',rot=0){
+ decal(x,y,z,w,h,(a,W,H)=>{a.fillStyle=bg;a.fillRect(0,0,W,H);a.fillStyle=fg;a.font='bold '+Math.floor(H*.61)+'px Arial, sans-serif';a.textAlign='center';a.textBaseline='middle';a.fillText(text,W/2,H*.54,W*.85)},rot,256)
+}
+function instrument(x,y,z,r){
+ collar(V(x,y,z),Z,r,.072,graph,32);collar(V(x,y,z+.035),Z,r*.95,.028,bright,32)
+ decal(x,y,z+.052,1.66*r,1.66*r,(a,W,H)=>{
+   a.fillStyle='#e8efef';a.fillRect(0,0,W,H);a.translate(W*.5,H*.5);a.fillStyle='#27323a'
+   for(let i=0;i<=20;i++){a.save();a.rotate((i-10)*.216);a.fillRect(-1,-W*.445,2,i%5?6:12);a.restore()}
+   a.rotate(-.58);a.fillStyle='#c43822';a.fillRect(-2,-W*.39,4,W*.48);a.beginPath();a.arc(0,0,5,0,7);a.fill()
+ },0,128)
+}
+function vent(key,tag,x,y,z){
+ part(key,tag,key==='vent-a'?'Automatic air vent':'High-point vent (HPV)',[x,y+.20,z],1.95,-.42,.28,'vent')
+ drum(x,y+.055,z,.044,.12,brass,8);drum(x,y+.13,z,.081,.08,gold,8);drum(x,y+.25,z,.095,.20,gold)
+ drum(x,y+.345,z,.105,.037,brass);drum(x,y+.38,z,.072,.045,gold);drum(x+.025,y+.425,z,.035,.055,ink,10)
+}
+function drain(key,tag,x,y,z){
+ const reach=key==='drain'?.942:.562,cz=z+reach
+ part(key,tag,'Low-point drain',[x,y,cz-.12],1.58,key==='drain'?.36:-.66,.20,'drain')
+ parts[key].pin=[x,y+.01,cz-.217]
+ parts[key].vessel=key==='drain'?'buffer':'air'
+ pipe([[x,y,z],[x,y,cz],[x,y-.20,cz]],.042,brass,false,.093)
+ collar(V(x,y,cz-.217),Z,.072,.163,gold,8)
+ for(const off of [-.318,-.119])collar(V(x,y,cz+off),Z,.058,.036,steel,8)
+ drum(x,y+.082,cz-.217,.026,.102,bright,10)
+ box(x+.116,y+.14,cz-.217,.306,.035,.064,hot,.01)
+ drum(x,y+.167,cz-.217,.029,.026,graph,6)
+ drum(x,y-.17,cz,.064,.08,graph,8)
+}
+const rackXs=[.62,1.82,3.02,4.22]
+const yS=4.60,yR=5.28,zS=-.42,zR=.42
+const AS=-.747,dropX=-1.60,BT=-2.81,stationZ=zR,rx=-5.16,endZ=2.39
+// The far-end crossover is shut at design demand.
+part('supply','TCS-S','Supply header',[-.23,yS,zS],12.43,-.22,.286)
+pipe([[-5.98,yS,zS],[5.54,yS,zS]],.146,blue,true,.24,'supply')
+for(const x of [-5.62,-3.04,-.02,2.47,5.03])coupling(V(x,yS,zS),X,.146,x<0||x>5)
+// The combined rack flow enters the separator on the straight high return.
+// Only the far end of the rack header becomes stagnant with the bypass closed.
+part('return','TCS-R','Rack return header',[1.88,3.81,zR],8.98,-.30,.279)
+pipe([[5.54,yR,zR],[AS+.315,yR,zR]],.146,hot,true,.257,'return')
+for(const x of [2.47,5.03])coupling(V(x,yR,zR),X,.146,x>5)
+pipe([[AS-.315,yR,zR],[dropX,yR,stationZ],[dropX,1.45,stationZ],[BT+.619,1.45,stationZ]],.146,hot,true,.245)
+for(const y of [1.99,yR-.541])coupling(V(dropX,y,stationZ),Y,.146,true)
+coupling(V(-1.994,1.45,stationZ),X,.145,true)
+part('bypass','BPV-01','Minimum-flow bypass',[5.81,(yS+yR)/2+.19,0],3.26,1.24,.322)
+parts.bypass.pin=[5.87,yR+.415,0]
+pipe([[5.54,yS,zS],[5.87,yS,zS],[5.87,yR,zS],[5.87,yR,zR],[5.54,yR,zR]],.108,steel,true,.141,'bypass')
+for(const [h,z] of [[yS,zS],[yR,zR]]){
+ cylinder(V(5.462,h,z),V(5.645,h,z),.153,steel,24,.115)
+ collar(V(5.469,h,z),X,.162,.039,graph)
+}
+for(const i of [-1,1])coupling(V(5.87,yR,i*.207),Z,.112,true)
+collar(V(5.87,yR,0),Z,.193,.24,graph);drum(5.87,yR+.205,0,.058,.28,steel)
+box(5.87,yR+.378,0,.45,.20,.31,ink,.036);box(5.87,yR+.466,0,.422,.11,.30,orange,.027)
+drum(5.77,yR+.54,0,.064,.04,ink,16);layer='closed';box(5.77,yR+.564,0,.089,.008,.022,bright)
+layer='open';box(5.77,yR+.564,0,.022,.008,.089,light)
+layer=''
+vent('vent-s','AV-01',5.30,yS+.108,zS)
+vent('vent-r','AV-02',5.30,yR+.108,zR)
+parts['vent-s'].yaw=2.68
+// Two pumps / heat exchangers packaged in separate cabinets, on common headers.
+for(const [i,z] of [1.82,-1.82].entries()){
+ const x=-5.61,k=i?'B':'A',s=i?-1:1
+ part('cdu'+k,'CDU-'+k,'Coolant distribution unit',[x,1.53,z],4.95,-.96,.34,'cdu')
+ feet.push([x,z,1.72,1.89])
+ box(x,.126,z,1.68,.22,1.83,ink,.042)
+ layer='enclosure'
+ box(x,1.395,z,1.73,2.42,1.895,steel,.048)
+ layer=''
+ box(x,2.645,z,1.765,.11,1.94,bright,.036)
+ for(const h of [.225,2.548])box(x,h,z,1.766,.075,1.918,graph,.012)
+ layer='enclosure'
+ for(const off of [-.444,.444]){
+  box(x-.869,1.39,z+off,.047,2.203,.865,white,.018)
+  box(x-.901,1.31,z+off*.23,.075,.315,.046,ink,.012)
+  for(let j=0;j<7;j++)box(x-.895,.46+j*.049,z+off,.008,.024,.657,coal)
+ }
+ box(x-.901,1.975,z+.445,.08,.408,.59,ink,.02)
+ decal(x-.944,1.975,z+.445,.517,.332,(a,W,H)=>{
+  a.fillStyle='#123242';a.fillRect(0,0,W,H)
+  a.fillStyle='#c4edef';a.font='bold 39px Arial';a.fillText('CDU  '+k,28,58)
+  for(let j=0;j<2;j++){
+    a.fillStyle=j?'#f58968':'#39bffc';a.fillRect(28,111+j*65,W*(.57+j*.18),22)
+    a.fillStyle='#617882';a.fillRect(28,242+j*22,W*(j?.6:.85),5)
+  }
+ },-Math.PI/2)
+ collar(V(x-.938,1.485,z+.56),X,.08,.08,0xf6b918)
+ collar(V(x-.996,1.485,z+.56),X,.056,.067,0xd73428)
+ plate(x-.9,2.22,z-.444,.64,.166,'CDU-'+k,'#283b46','#ffffff',-Math.PI/2)
+ for(const dir of [1,-1]){
+   box(x,1.38,z+dir*.95,1.622,2.196,.028,white,.012)
+   box(x,1.31,z+dir*.973,1.28,1.736,.026,graph,.012)
+   for(let j=0;j<24;j++)box(x,.502+j*.0695,z+dir*.998,1.235,.041,.067,steel)
+   plate(x,2.34,z+dir*.968,.68,.151,'CDU-'+k,'#33454f','#ffffff',dir===1?0:Math.PI)
+ }
+ layer=''
+ for(const [px,c] of [[-5.98,blue],[-5.16,hot]]){
+   drum(px,2.723,z,.221,.09,graph);drum(px,2.787,z,.168,.087,c);coupling(V(px,2.88,z),Y,.117,true)
+ }
+ part('train'+k,'TRAIN '+k,'CDU train '+k,[-5.45,3.89,z],4.58,i?-2.71:-.45,.36,'train')
+ layer='feed'
+ pipe([[-5.98,2.77,z],[-5.98,yS,z],[-5.98,yS,zS]],.119,blue)
+ layer=''
+ pipe([[rx,yR,z],[rx,2.76,z]],.119,hot)
+ for(const h of [3.43,4.89])coupling(V(rx,h,z),Y,.119,true)
+ layer='feed'
+ coupling(V(-5.98,3.51,z),Y,.119,true)
+ collar(V(-5.98,3.21,z),Y,.149,.128,graph)
+ collar(V(-5.98,3.21,z+.17),Z,.042,.224,steel)
+ box(-5.98,3.21,z+.287,.33,.14,.098,coal,.018)
+ layer=''
+ cduInterior(x,z,k)
+}
+// Warm return runs from the racks through AS-01, then BT-01. The outlet
+// riser feeds the two vertical drops from one high, transverse header.
+part('cdureturn','CDU-R','CDU return header',[-4.52,4.05,.31],6.29,-.97,.384)
+pipe([[BT,2.567,stationZ],[BT,yR,stationZ],[rx,yR,stationZ]],.146,hot,true,.28)
+for(const z of [1.82,-1.82])pipe([[rx,yR,stationZ],[rx,yR,z]],.146,hot)
+pipe([[rx,yR,-1.82],[rx,yR,-2.15]],.146,hot,false)
+pipe([[rx,yR,1.82],[rx,yR,endZ]],.146,hot,false)
+collar(V(rx,yR,-2.15),Z,.154,.066,graph)
+for(const z of [-1.26,.873,2.198])coupling(V(rx,yR,z),Z,.146,true)
+for(const h of [2.865,4.762])coupling(V(BT,h,stationZ),Y,.146,true)
+coupling(V(-3.61,yR,stationZ),X,.146)
+vent('vent-c','AV-04',rx,yR+.109,-2.02)
+parts['vent-c'].yaw=-2.30
+part('buffer','BT-01','Buffer tank',[BT,1.42,stationZ],4.38,.44,.242)
+{
+ const x=BT,z=stationZ
+ feet.push([x,z,1.38,1.38])
+ for(const i of [-1,1])for(const j of [-1,1]){
+  drum(x+i*.4,.305,z+j*.4,.079,.57,graph,10);drum(x+i*.4,.054,z+j*.4,.117,.087,steel,12)
+ }
+ drum(x,1.446,z,.692,1.66,silver,52)
+ for(const j of [-1,1]){
+  const h=1.446+j*.83
+  ball(x,h,z,.692,.338,.692,silver,44)
+  drum(x,h,z,.705,.065,graph,52);drum(x,h+.005,z,.712,.033,bright,52)
+  drum(x,h-j*.227,z,.7,.032,steel,52)
+ }
+ drum(x,2.61,z,.168,.165,steel)
+ collar(V(x,1.28,z+.697),Z,.244,.095,graph,30)
+ collar(V(x,1.28,z+.753),Z,.217,.051,steel,30)
+ for(let i=0;i<8;i++)collar(V(x+.184*Math.sin(i*.7854),1.28+.184*Math.cos(i*.7854),z+.79),Z,.022,.037,coal,6)
+ plate(x,1.864,z+.706,.476,.143,'BT-01')
+ collar(V(x+.687,1.45,z),X,.166,.144,steel)
+ drum(x,.343,z,.064,.173,brass)
+}
+drain('drain','DV-01',BT,.32,stationZ)
+// All fittings follow the same centerline as the horizontal rack return.
+part('air','AS-01','Air separator',[AS,yR+.079,zR],2.87,-.252,.185)
+{
+ const x=AS,y=yR,z=zR
+ drum(x,y,z,.334,.8,0x507787,36)
+ for(const j of [-1,1]){
+  ball(x,y+j*.40,z,.334,.192,.334,0x507787,32)
+  drum(x,y+j*.37,z,.347,.073,graph,36)
+  drum(x,y+j*.37,z,.352,.04,steel,36)
+  collar(V(x+j*.348,y,z),X,.164,.105,hot,24)
+  coupling(V(x+j*.469,y,z),X,.146,true)
+ }
+ plate(x,y+.01,z+.339,.337,.105,'AS-01')
+ drum(x,y+.602,z,.091,.13,steel)
+ drum(x,y-.563,z,.067,.09,gold)
+}
+vent('vent-a','AV-03',AS,yR+.639,zR)
+drain('drain-a','DV-02',AS,yR-.630,zR)
+part('exp','ET-01','Expansion tank',[-4.22,1.11,3.76],3.85,-.355,.25)
+{
+ const x=-3.52,z=3.76,tank=0x346889
+ feet.push([x,z,.913,.913])
+ drum(x,.189,z,.367,.354,graph,32);drum(x,.056,z,.402,.09,steel,32)
+ drum(x,.953,z,.462,.928,tank,44)
+ for(const i of [-1,1])ball(x,.953+i*.464,z,.462,.30,.462,tank,36)
+ drum(x,.953,z,.481,.059,ink,44);drum(x,.953,z,.491,.035,steel,44)
+ drum(x,1.72,z,.052,.112,brass);drum(x,1.784,z,.052,.057,ink)
+ plate(x,1.201,z+.469,.407,.116,'ET-01')
+ // End connection beyond the last flowing takeoff. No pumped through-flow.
+ cylinder(V(rx,yR,endZ-.02),V(rx,yR,endZ+.173),.146,steel,24,.056)
+ pipe([[rx,yR,endZ+.15],[rx,yR,z],[rx,.304,z],[x,.304,z]],.056,steel,false,.144)
+ for(const h of [.668,3.395,4.992])coupling(V(rx,h,z),Y,.061)
+ drum(rx,1.075,z,.083,.129,gold,8)
+ collar(V(rx,1.08,z+.086),Z,.038,.18,steel)
+ instrument(rx,1.08,z+.188,.117)
+}
+// The two branch isolation valves share one elevation. The EV is on the
+// rack side of the return shutoff. The faces point down the service aisle.
+function rackShutoff(key,x,z,dir,returning){
+ const y=3.59,face=z+.304*dir,trim=returning?hot:blue,kind=returning?'rshut':'shut'
+ part(kind+key,(returning?'XV-R-':'XV-S-')+key,
+   returning?'Return shutoff valve':'Supply shutoff valve',
+   [x+(returning?-.143:.143),3.373,z+.092*dir],1.91,dir>0?-.24:Math.PI-.24,.175,kind)
+ parts[id].pin=[x,y,face+.013*dir]
+ for(const off of [-.195,.195])coupling(V(x,y+off,z),Y,.07)
+ drum(x,y,z,.105,.216,steel,16)
+ drum(x,y,z,.113,.076,coal,16)
+ for(const h of [-.092,.092])drum(x,y+h,z,.107,.017,trim,16)
+ collar(V(x,y,z+.137*dir),Z,.046,.138,graph,12)
+ box(x,y,z+.215*dir,.255,.216,.15,ink,.021)
+ box(x,y,z+.294*dir,.221,.178,.022,trim,.009)
+ collar(V(x,y,face+.003*dir),Z,.071,.016,black,20)
+ // A position flag follows the bore, vertical for open and across for shut.
+ layer='aligned'
+ box(x,y,face+.016*dir,.024,.104,.012,0xbcf9eb,.004)
+ layer='across'
+ box(x,y,face+.016*dir,.106,.03,.012,0xff5947,.004)
+ layer=''
+}
+// Flexible sensing cable mounted in the collection tray. Dark bands are
+// hold-down clips. Neither the cable nor its lead is a hydraulic route.
+function sensingLine(points,r,clips,axis){
+ pipe(points,r,yellow,false,r*3.45)
+ for(const xyz of clips){
+  const p=V(...xyz)
+  collar(p,axis,r*1.29,r*1.58,connector,10)
+  collar(p.clone().addScaledVector(axis,-.82*r),axis,r*1.23,.005,silver,10)
+  collar(p.clone().addScaledVector(axis,.82*r),axis,r*1.23,.005,silver,10)
+ }
+}
+function rackSensor(x,front,dir,key){
+ const z=front+.005*dir
+ const point=(u,y,d=0)=>[x+u,y,z+d*dir]
+ const block=(u,y,d,w,h,l,c,r=0)=>box(...point(u,y,d),w,h,l,c,r)
+ part('rrope'+key,'LD-'+key,'Rack leak rope',point(0,.314,-.022),1.47,dir>0?-.195:Math.PI-.195,.36,'rrope')
+ // A dark, shallow tray below the manifold connections and cold plates.
+ block(0,.158,-.052,1.009,.036,.259,graph,.007)
+ block(0,.182,.071,1.005,.04,.017,steel,.004)
+ for(const side of [-1,1])block(side*.484,.188,-.05,.02,.059,.23,steel)
+ const points=[[-.304,-.103],[-.458,-.103],[-.458,.012],[.455,.012],[.455,-.103],[.35,-.103]]
+ sensingLine(points.map(([u,d])=>point(u,.195,d)),.016,
+   [-.27,.055,.294].map(u=>point(u,.195,.012)),X)
+ // The lead returns to the monitor at the front edge of the tray.
+ pipe([point(.35,.195,-.103),point(.235,.195,-.103),point(.235,.24,-.103),point(.235,.24,-.037)],.011,black,false,.018)
+ collar(V(...point(-.315,.196,-.103)),X,.024,.067,connector,10)
+ block(.235,.246,-.008,.155,.107,.084,connector,.011)
+ block(.235,.246,.038,.136,.089,.015,yellow,.006)
+ block(.235,.246,.048,.102,.054,.01,ink,.005)
+ block(.235,.247,.055,.048,.012,.006,light)
+ parts[id].pin=point(.235,.246,.055)
+}
+function cduSensor(x,z,k){
+ const point=(d,y,u)=>[x+d,y,z+u]
+ const shell=(d,y,u,w,h,l,c,r=0)=>box(...point(d,y,u),w,h,l,c,r)
+ part('crope'+k,'LD-CDU-'+k,'CDU leak rope',point(-.54,.433,0),2.34,-1.442,.374,'crope')
+ parts[id].unit=k
+ // Follow the pan perimeter outside the two pump bases.
+ const height=.317
+ shell(-.727,.303,0,.025,.033,1.735,graph,.004)
+ for(const side of [-1,1])shell(.006,.303,side*.855,1.446,.032,.022,graph,.004)
+ const points=[[-.638,.591],[-.638,-.776],[.65,-.776],[.65,.776],[-.63,.776],[-.63,.72]]
+ sensingLine(points.map(([d,u])=>point(d,height,u)),.019,
+   [-.516,-.01,.422].map(u=>point(-.638,height,u)),Z)
+ for(const side of [-1,1])for(const d of [-.28,.365])collar(V(...point(d,height,side*.776)),X,.025,.034,connector,10)
+ // Sealed monitor fitting with a dark lead routed up the side of the cabinet.
+ shell(-.648,.362,.656,.111,.13,.177,connector,.012)
+ shell(-.708,.362,.656,.017,.11,.154,yellow,.006)
+ shell(-.72,.362,.656,.01,.073,.121,ink,.005)
+ shell(-.728,.362,.656,.007,.015,.058,light)
+ pipe([point(-.59,.363,.656),point(-.467,.363,.656),point(-.467,.363,.846),point(.664,.363,.846),point(.664,1.23,.846),point(.76,1.23,.846)],.011,black,false,.048)
+ parts[id].pin=point(-.728,.396,.656)
+}
+
+for(let i=0;i<8;i++){
+ const dir=i<4?1:-1,x=rackXs[i%4],z=dir*1.98,front=z+.82*dir,
+   key=(dir===1?'A':'B')+((i%4)+1),left=x-.266,right=x+.266,rot=dir===1?0:Math.PI,yaw=dir===1?-.34:2.81
+ part('branch'+key,'BR-'+key,'Rack valve train',[x,3.396,z+.111*dir],2.25,dir>0?-.24:Math.PI-.24,.205,'branch')
+ pipe([[left,yS,zS],[left,yS,z],[left,2.48,z]],.064,blue,true,.172,'rack')
+ pipe([[right,2.48,z],[right,yR,z],[right,yR,zR]],.064,hot,true,.153,'rack')
+ for(const [px,h,c] of [[left,yS,blue],[right,yR,hot]]){
+   drum(px,2.512,z,.112,.083,graph,12)
+   drum(px,2.582,z,.089,.072,steel,12)
+   coupling(V(px,h,z-dir*.354),Z,.065)
+ }
+ rackShutoff(key,left,z,dir,false)
+ rackShutoff(key,right,z,dir,true)
+ part('ev'+key,'EV-'+key,'Energy Valve',[right,3.206,z+.077*dir],1.986,dir===1?.40:Math.PI+.40,.216,'ev')
+ for(const h of [2.726,3.222])coupling(V(right,h,z),Y,.07)
+ drum(right,2.999,z,.099,.38,graph,14);drum(right,2.875,z,.113,.134,steel,12)
+ drum(right,3.10,z,.116,.113,gold,12)
+ collar(V(right,3.10,z+.154*dir),Z,.051,.16,coal,10)
+ box(right,3.074,z+.223*dir,.259,.257,.135,ink,.017)
+ box(right,3.080,z+.308*dir,.248,.238,.069,orange,.02)
+ box(right,3.104,z+.346*dir,.152,.082,.016,coal)
+ box(right,3.111,z+.356*dir,.084,.016,.007,light)
+ part('rack'+key,'IT-'+key,'IT rack '+key,[x,1.40,z],3.84,yaw,.238,'rack')
+ feet.push([x,z,1.14,1.62])
+ box(x,.118,z,1.104,.179,1.527,black,.019)
+ box(x,1.303,z-.10*dir,1.134,2.296,1.414,ink,.021)
+ for(const j of [-1,1]){
+   box(x+j*.542,1.295,z,.053,2.382,1.647,coal,.012)
+   box(x+j*.525,1.307,front,.058,2.258,.07,graph,.013)
+   box(x+j*.569,1.286,z,.019,2.153,1.432,0x344957)
+   for(const h of [.249,2.352])box(x+j*.58,h,z,.01,.033,1.318,coal)
+ }
+ box(x,2.452,z,1.159,.112,1.676,coal,.019)
+ box(x,2.517,z-.436*dir,.817,.015,.384,black)
+ for(let j=0;j<6;j++)box(x,2.53,z-(.285+.059*j)*dir,.796,.008,.016,graph)
+ box(x,1.29,front-.194*dir,1.028,2.243,.038,black)
+ box(x,1.29,z-dir*.812,.961,2.023,.02,black)
+ for(let j=0;j<14;j++)box(x,.327+j*.147,z-dir*.825,.863,.067,.033,coal)
+ for(const d of [-1,1])box(x+.351*d,1.36,z-dir*.856,.051,1.901,.054,d===-1?blue:hot)
+ box(x,2.338,front,1.017,.122,.077,black)
+ plate(x,2.338,front+.041*dir,.416,.093,'IT-'+key,'#19242d','#f7f9fa',rot)
+ layer='door'
+ for(let j=0;j<10;j++){
+   const h=.311+j*.203
+   box(x,h,front-.058*dir,.977,.183,.135,0x475966,.009)
+   box(x,h,front+.014*dir,.807,.142,.024,0x1b2b36)
+   for(let k=-1;k<2;k++)box(x,h+k*.039,front+.03*dir,.707,.013,.01,0x384f60)
+   for(const k of [-1,1])box(x+.445*k,h,front+.034*dir,.036,.129,.046,steel,.004)
+   box(x-.353*dir,h+.029,front+.039*dir,.043,.022,.012,j%4?light:0x619edc)
+   box(x-.353*dir,h-.024,front+.039*dir,.043,.017,.012,0x79838c)
+ }
+ layer='inside'
+ part('plate'+key,'CP-'+key,'Cold plates',[x,1.278,front],2.93,dir>0?-.16:Math.PI-.16,.126,'plate')
+ const f=front-.07*dir
+ for(const [off,c] of [[-.409,blue],[.409,hot]]){
+   const manifold=[[x+off,2.244,f],[x+off,off<0?.464:.594,f]]
+   pipe(off<0?manifold:manifold.reverse(),.043,c,true,.06,'rack')
+   drum(x+off,.25,f,.049,.039,steel,12)
+   pipe([manifold[off<0?1:0],[x+off,.25,f]],.043,c,false)
+   pipe([[x+off,2.228,f],[x+off,2.31,f],[x+off,2.31,z],[x+Math.sign(off)*.266,2.31,z],[x+Math.sign(off)*.266,2.46,z]],.038,c,false,.06)
+ }
+ for(let j=0;j<4;j++){
+   const h=.529+j*.482
+   box(x,h,f-.092*dir,.699,.43,.036,0x24534f)
+   box(x,h,f-.05*dir,.326,.304,.06,steel,.012)
+   box(x,h,f,.261,.229,.069,0xc88147,.012)
+   for(const s of [-1,1]){
+     for(const v of [-1,1])collar(V(x+s*.105,h+v*.092,f+.041*dir),Z,.016,.02,bright,8)
+     for(let k=0;k<3;k++)box(x+s*(.203+k*.047),h,f-.061*dir,.034,.278,.048,black)
+   }
+   pipe([[x-.409,h-.065,f],[x-.409,h-.065,f+.079*dir],[x-.069,h-.065,f+.079*dir],[x-.069,h-.065,f+.016*dir]],.025,blue,true,.044,'rack')
+   pipe([[x+.069,h+.065,f+.016*dir],[x+.069,h+.065,f+.079*dir],[x+.409,h+.065,f+.079*dir],[x+.409,h+.065,f]],.025,hot,true,.044,'rack')
+ }
+ rackSensor(x,front,dir,key)
+ layer=''
+}
+// The front service face is -X. Positive local z reads left to right
+// when viewed from the front. The two water circuits have separate ports.
+function cduInterior(x,z,k){
+ const loc=(d,h,u)=>V(x+d,h,z+u)
+ const shell=(d,h,u,w,t,b,c,r=0)=>box(x+d,h,z+u,w,t,b,c,r)
+ const hose=(p,r,c,bb=.078)=>pipe(p.map(([d,h,u])=>[x+d,h,z+u]),r,c,true,bb,'internal')
+ const axial=(d,h,u,r,len,c,n=18)=>collar(loc(d,h,u),X,r,len,c,n)
+ const label=(d,h,u,w,t,text,bg)=>plate(x+d,h,z+u,w,t,text,bg,'#ffffff',-Math.PI/2)
+ const piece=(kind,tag,title,d,h,u,span,yaw=-1.54,el=.123)=>{
+  part(kind+k,tag+'-'+k,title,[x+d,h,z+u],span,yaw,el,kind)
+  parts[id].unit=k
+ }
+ layer='interior'
+ id='cdu'+k
+ shell(.817,1.382,0,.048,2.26,1.79,coal)
+ for(const side of [-1,1]){
+   shell(.027,1.39,side*.911,1.665,2.253,.035,silver)
+   for(const d of [-.81,.798]){
+    shell(d,1.39,side*.895,.074,2.326,.066,graph,.009)
+    for(const h of [.345,1.32,2.421])axial(d-.04,h,side*.895,.017,.012,bright,6)
+   }
+ }
+ for(const h of [.294,1.153,2.427])shell(.768,h,0,.08,.055,1.725,steel)
+ shell(.046,.271,0,1.55,.049,1.73,steel)
+ shell(.07,2.487,0,1.561,.044,1.713,steel)
+ label(-.89,2.547,.0,.297,.068,'CDU-'+k,'#24313c')
+ piece('filter','STR','Return strainer',-.354,1.742,-.644,1.58,-1.635,.16)
+ hose([[.45,2.738,0],[.45,2.345,0],[.45,2.345,-.667],[-.385,2.345,-.667],[-.385,.41,-.667],[-.385,.41,-.277]],.062,hot,.114)
+ for(const h of [1.447,2.02])coupling(loc(-.385,h,-.667),Y,.061)
+ drum(x-.385,1.736,z-.667,.087,.429,steel,16)
+ cylinder(loc(-.385,1.84,-.667),loc(-.659,1.545,-.554),.089,graph,16)
+ cylinder(loc(-.625,1.581,-.568),loc(-.686,1.516,-.544),.105,gold,12)
+ cylinder(loc(-.686,1.516,-.544),loc(-.72,1.48,-.532),.058,steel,6)
+ for(let i=0;i<4;i++)drum(x-.385,1.88+i*.024,z-.667,.091,.011,graph,16)
+ piece('pump','P','Circulation pumps',-.26,.75,.054,2.13,-1.30,.175)
+ hose([[-.385,.41,-.277],[-.385,.41,.36]],.055,hot)
+ hose([[-.385,1.076,.044],[-.724,1.076,.044],[-.724,1.372,.044],[-.446,1.372,.044]],.052,hot)
+ for(const u of [-.277,.36]){
+   const h=.728
+   shell(.222,.352,u,.687,.116,.427,graph,.016)
+   shell(.175,.462,u,.441,.114,.237,steel,.017)
+   axial(.215,h,u,.197,.742,0x28536a,24)
+   axial(.586,h,u,.207,.115,ink,24)
+   for(let i=0;i<16;i++){
+     let a=i*Math.PI/8
+     axial(.24,h+.194*Math.sin(a),u+.194*Math.cos(a),.018,.597,0x3d738a,6)
+   }
+   shell(.193,.949,u,.317,.141,.248,ink,.013)
+   axial(-.182,h,u,.16,.127,steel)
+   axial(-.327,h,u,.224,.247,0x276184,28)
+   axial(-.455,h,u,.221,.052,steel,28)
+   axial(-.492,h,u,.172,.063,0x24546f,24)
+   axial(-.543,h,u,.096,.071,graph,20)
+   for(let i=0;i<8;i++){
+    const a=i*Math.PI/4
+    axial(-.49,h+Math.sin(a)*.197,u+Math.cos(a)*.197,.016,.035,coal,6)
+   }
+   label(-.585,h,u,.146,.067,u<0?'P1':'P2','#293c49')
+   hose([[-.385,.41,u],[-.385,.548,u]],.049,hot)
+   hose([[-.385,.893,u],[-.385,1.076,u],[-.385,1.076,.044]],.048,hot)
+   for(const y of [.504,.974])drum(x-.385,y,z+u,.074,.043,steel,12)
+ }
+ piece('hx','HX','Plate heat exchanger',-.10,1.782,.289,2.10,-1.183,.263)
+ // Front and rear compression frames, plate pack, tie rods, and four nozzles.
+ shell(.07,1.773,.29,.943,1.047,.62,graph,.012)
+ for(let i=0;i<29;i++){
+   const d=-.365+i*.031
+   shell(d,1.773,.29,.018,1.06,.633,i%2?steel:bright,.004)
+ }
+ for(const d of [-.438,.55])shell(d,1.773,.289,.085,1.127,.716,0x344e60,.027)
+ for(const u of [-.047,.627])for(const h of [1.254,1.779,2.287]){
+   axial(.067,h,u,.019,1.227,steel,10);axial(-.544,h,u,.034,.049,bright,6)
+ }
+ for(const u of [.044,.536])for(const h of [1.372,2.16]){
+  axial(-.498,h,u,.095,.083,black);axial(-.541,h,u,.082,.045,steel)
+ }
+ label(-.486,1.781,.288,.316,.099,'HX-'+k,'#182e3e')
+ for(let i=0;i<3;i++)shell(-.485,1.661-i*.022,.288,.008,.009,.211-i*.032,steel)
+ hose([[-.465,2.16,.044],[-.723,2.16,.044],[-.723,2.377,.044],[-.37,2.377,.044],[-.37,2.377,0],[-.37,2.734,0]],.060,blue,.074)
+ piece('facility','FWS','Facility water connections',-.666,1.769,.681,1.85,-1.325,.164)
+ const teal=0x168e86,plum=0x8c649a
+ for(const [h,c] of [[1.372,plum],[2.16,teal]]){
+   const p=[[-.476,h,.536],[-.701,h,.536],[-.701,h,1.037]]
+   hose(h>1.5?p.reverse():p,.049,c,.089)
+   coupling(loc(-.701,h,.81),Z,.052)
+   collar(loc(-.701,h,.962),Z,.084,.104,steel)
+   collar(loc(-.701,h,1.032),Z,.055,.044,c)
+   label(-.766,h+(h<1.5?.101:-.101),.709,.201,.061,h>1.5?'FWS':'FWR',h>1.5?'#126e6b':'#71476e')
+ }
+ piece('control','CTRL','CDU controller',-.49,1.96,-.348,1.31,-1.71,.207)
+ shell(-.19,1.944,-.339,.589,.549,.363,graph,.02)
+ shell(-.5,1.944,-.339,.068,.543,.346,bright,.017)
+ shell(-.549,2.016,-.339,.04,.212,.263,ink,.011)
+ shell(-.574,2.016,-.339,.016,.153,.212,0x124663)
+ for(let i=0;i<3;i++)shell(-.584,2.057-i*.044,-.416+.023*i,.007,.014,.041+i*.043,i===0?light:i===1?0x56b3ea:orange)
+ for(let i=0;i<3;i++)axial(-.55,1.813,-.427+.087*i,.023,.04,i===0?0x309980:coal,10)
+ label(-.538,2.169,-.339,.212,.061,'CTRL','#24343e')
+ for(const i of [-1,0,1]){
+  const u=-.339+.062*i
+  drum(x-.334,1.64,z+u,.023,.079,ink,10)
+  pipe([[x-.334,1.64,z+u],[x-.334,1.27,z+u],[x+.708,1.27,z+u],[x+.708,.863,z+u]],.013,coal,false,.064)
+ }
+ cduSensor(x,z,k)
+ layer=''
+}
+
+for(const b of batches.values()){
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(b.positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(b.normals,3));g.setIndex(b.indices)
+ g.computeBoundingBox();g.computeBoundingSphere()
+ const metal=[steel,bright,silver,brass,gold].includes(b.c)
+ const m=new T.MeshPhongMaterial({color:b.c,specular:metal?0x686663:0x252728,shininess:metal?52:32})
+ wrap(new T.Mesh(g,m),b.id,b.layer)
+}
+group.updateMatrixWorld(true)
+return {group,parts,routes}
+}
