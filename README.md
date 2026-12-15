@@ -2,6 +2,10 @@
 
 An interactive 3D model of a technology cooling system. Follow coolant from two CDUs to eight racks and back. Open equipment to inspect the flow paths, isolate a rack in the demonstration, or separate a processor and cold plate to see how heat enters the coolant.
 
+**[Open the interactive 3D model](https://tcs-explorer-63a1.th3troy.chatgpt.site)**
+
+Select a **+** to look inside. Try an IT rack, open a cold plate, then choose **Heat path** to separate the layers.
+
 ## Downloads
 
 | File | How to open it |
