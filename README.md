@@ -2,10 +2,14 @@
 
 An interactive 3D model of a technology cooling system. Follow coolant from two CDUs to eight racks and back. Open equipment to inspect the flow paths, isolate a rack in the demonstration, or separate a processor and cold plate to see how heat enters the coolant.
 
-## Open the model
+## Downloads
 
-- **Windows x64** — Extract the entire Windows ZIP and start `TCS-Explorer.exe`. Keep the HTML file and Microsoft loader DLL beside it. The desktop window requires Microsoft Edge WebView2 Runtime.
-- **Offline browser** — Open `TCS-Explorer.html` in a current version of Edge or Chrome. All graphics, JavaScript, fonts and notices are embedded in that file.
+| File | How to open it |
+| --- | --- |
+| [Windows x64 ZIP](downloads/TCS-Explorer-Windows-x64.zip?raw=1) | Extract all files, then open `TCS-Explorer.exe`. Keep the HTML file and loader DLL in the same folder. |
+| [Offline HTML](downloads/TCS-Explorer.html?raw=1) | Save the file and open it in a current version of Edge or Chrome. |
+
+Both downloads include the full interactive model. The Windows app uses the Microsoft Edge WebView2 Runtime. [Check file hashes](downloads/SHA256SUMS.txt).
 
 The Windows build is portable and unsigned. Use the HTML version if company policy restricts executables. These are standalone copies. Anyone with the files can open the model, and hosted changes require a new download.
 
