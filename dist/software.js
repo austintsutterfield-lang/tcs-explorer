@@ -98,7 +98,7 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     const id = mesh.userData.id ?? '';
     if (!idIndex.has(id)) idIndex.set(id, ids.push(id)-1);
     const leaf=!!mesh.userData.side;
-    const hinges=leaf||mesh.userData.layer==='aligned';
+    const hinges=leaf||mesh.userData.layer==='aligned'||mesh.userData.layer==='pointer';
     const part={mesh, center:new THREE.Vector3(), owner:idIndex.get(id), visible:true, leaf,
                 matrix:dynamic?new THREE.Matrix4():hinges?mesh.matrixWorld.clone():null, moving:false,
                 color:mesh.material.color?.getHex(), fog:0, mapVersion:mesh.material.map?.version};
@@ -301,10 +301,14 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     const b=Math.max(-1, Math.min(1,(depth[j]-h)*f));
     return Math.max(0, a+b-.1);
   }
-  function ambient(scale) {
+  function ambient(scale,area) {
     const d=Math.max(1,Math.min(24,Math.round(.029*scale))), v=W*d;
     const t=.76*scale/d;
-    for (let i=v+d; i<depth.length-v-d; i++) {
+    const x0=area?area.x:0,x1=area?area.x+area.w:W;
+    const y0=area?area.y:0,y1=area?area.y+area.h:H;
+    for(let y=y0;y<y1;y++){
+     const end=Math.min(y*W+x1,depth.length-v-d);
+     for (let i=Math.max(y*W+x0,v+d); i<end; i++) {
       const h=depth[i];
       if (h===-Infinity) continue;
       const axial=valley(h,i-d,i+d,t)+valley(h,i-v,i+v,t);
@@ -313,6 +317,7 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
         const c=pixels[i], a=1-.049*(axial+diag);
         pixels[i]=0xff000000 | ((c&255)*a) | ((((c>>8)&255)*a)<<8) | ((((c>>16)&255)*a)<<16);
       }
+     }
     }
   }
   const matrix=new THREE.Matrix4(), previous=new THREE.Matrix4();
@@ -350,7 +355,34 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
         | ((((fg>>16)&255)*a+((bg>>16)&255)*b)<<16);
     }
   }
-  function draw(camera, quick=false) {
+  // At a fixed camera only the crossover, needle and lamps change. Retain
+  // their background including the depth and picking buffers. Repaint that
+  // rectangle at the settled resolution instead of resizing the whole loop.
+  const valve=dynamic?[]:parts.filter(({mesh:{userData:d}})=>
+    d.id==='bypass'&&(d.route||d.layer==='pointer'||d.layer.startsWith('lamp')));
+  let patch;
+  function retain(m,scale){
+    let x=W,y=H,right=0,bottom=0;
+    for(const p of valve){
+      const {x:a,y:b,z:c}=p.center;
+      const u=(1+m[0]*a+m[4]*b+m[8]*c+m[12])*W/2;
+      const v=(1-m[1]*a-m[5]*b-m[9]*c-m[13])*H/2;
+      const r=(p.radius+.04)*scale+3;
+      x=Math.min(x,Math.floor(u-r)); y=Math.min(y,Math.floor(v-r));
+      right=Math.max(right,Math.ceil(u+r)); bottom=Math.max(bottom,Math.ceil(v+r));
+    }
+    x=Math.max(0,x); y=Math.max(0,y);
+    const w=Math.min(W,right)-x,h=Math.min(H,bottom)-y;
+    if(w<=0||h<=0)return;
+    const rows=[];
+    for(const array of [pixels,depth,owners])for(let row=y;row<y+h;row++){
+      const dest=array.subarray(row*W+x,row*W+x+w);
+      rows.push([dest,dest.slice()]);
+    }
+    return {x,y,w,h,scale,rows};
+  }
+  function draw(camera, quick=false,clock,drive,ppm,retainValve=false) {
+    patch=null;
     if (!canvas.width || !canvas.height) return;
     const lastView=view;
     if (W!==canvas.width || H!==canvas.height) {
@@ -380,7 +412,8 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
         if(!part.matrix.equals(part.mesh.matrixWorld)){
           part.matrix.copy(part.mesh.matrixWorld);
           prepare(part);
-          atlas=undefined;
+          // The actuator pointer is entirely over its housing.
+          if(part.mesh.userData.layer!=='pointer')atlas=undefined;
         }
       }
       if (dynamic) {
@@ -405,6 +438,7 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
       }
     }
     if (!dynamic && atlas===undefined && !quick) atlas=makeShadow();
+    const keep=retainValve&&!quick&&valve.length>0;
     const useCache=dynamic && quick && view===lastView;
     if (useCache && cacheView===view) {
       pixels.set(staticImage); depth.set(staticDepth); owners.set(staticOwners);
@@ -412,8 +446,13 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
       pixels.fill(0); owners.fill(0); depth.fill(-Infinity);
       fading.length=0;
       for (const part of parts) {
+        if(keep&&valve.includes(part))continue;
         if(part.leaf&&part.visible&&part.mesh.material.opacity<1)fading.push(part);
         else if (!useCache || !part.moving) drawPart(part,m,scale,quick);
+      }
+      if(keep){
+        patch=retain(m,scale);
+        for(const part of valve)drawPart(part,m,scale,false);
       }
       if(fading.length)fadeDoors(m,scale,quick);
       if (useCache) {
@@ -428,9 +467,32 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     }
     if (useCache) for (const part of parts) if (part.moving) drawPart(part,m,scale,quick);
     if (!quick && !dynamic) ambient(scale);
-    ctx.putImageData(image,0,0);
+    present(m);
+  }
+  draw.updateValve=()=>{
+    if(!patch)return false;
+    const {rows,scale}=patch,m=matrix.elements;
+    for(const [dest,saved] of rows)dest.set(saved);
+    for(const part of valve){
+      if(part.matrix){
+        part.mesh.updateMatrixWorld();
+        part.matrix.copy(part.mesh.matrixWorld);
+        prepare(part);
+      }
+      drawPart(part,m,scale,false);
+    }
+    ambient(scale,patch);
+    present(m,patch);
+    return true;
+  };
+  function present(m,area){
+    if(area)ctx.putImageData(image,0,0,area.x,area.y,area.w,area.h);
+    else ctx.putImageData(image,0,0);
     if (atlas && dir.y>0) {
       ctx.save();
+      if(area){
+        ctx.beginPath(); ctx.rect(area.x,area.y,area.w,area.h); ctx.clip();
+      }
       ctx.globalCompositeOperation='destination-over';
       ctx.setTransform(m[0]*W*.5,-m[1]*H*.5,m[8]*W*.5,-m[9]*H*.5,(1+m[12])*W*.5,(1-m[13])*H*.5);
       ctx.drawImage(atlas.target,atlas.x0,atlas.z0,atlas.width,atlas.height);

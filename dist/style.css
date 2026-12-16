@@ -32,7 +32,7 @@ nav,section{position:absolute;box-shadow:var(--lift);border:1px solid #dce3e7;ba
 }
 #back svg{width:20px;height:20px;stroke-width:2.2;flex:none}
 /* Secondary controls share a raised face. Reserve solid color for actions and selected modes. */
-:is(#controls,#traceModes,#plateViews,#panelModes) button,.x{
+:is(#controls,#traceModes,#plateViews,#panelModes,#demand) button,.x{
  --press:0px;--depth:2px;--edge:var(--key-edge);
  border:1px solid var(--key-line);color:var(--key-ink);background:var(--key-face);
  font-weight:700;border-radius:8px;translate:0 var(--press);
@@ -40,10 +40,10 @@ nav,section{position:absolute;box-shadow:var(--lift);border:1px solid #dce3e7;ba
  transition:translate .15s var(--move),box-shadow .15s var(--move),filter .15s,border-color .15s
 }
 @media(hover:hover){
- :is(#controls,#traceModes,#plateViews,#panelModes) button:hover,.x:hover{--press:-1px;filter:brightness(.97);border-color:#588898}
+ :is(#controls,#traceModes,#plateViews,#panelModes,#demand) button:hover,.x:hover{--press:-1px;filter:brightness(.97);border-color:#588898}
 }
-:is(#controls,#traceModes,#plateViews,#panelModes) button:active,.x:active{--press:var(--depth);filter:brightness(.93)}
-:is(#controls,#traceModes,#plateViews,#panelModes) button:focus-visible,.x:focus-visible{outline:3px solid #163e55;outline-offset:2px;z-index:2}
+:is(#controls,#traceModes,#plateViews,#panelModes,#demand) button:active,.x:active{--press:var(--depth);filter:brightness(.93)}
+:is(#controls,#traceModes,#plateViews,#panelModes,#demand) button:focus-visible,.x:focus-visible{outline:3px solid #163e55;outline-offset:2px;z-index:2}
 nav{left:50%;bottom:max(20px,env(safe-area-inset-bottom));translate:-50% 0;border-radius:14px;display:flex;align-items:center;padding:6px 6px 8px;gap:6px;z-index:3;white-space:nowrap;transition:left .52s var(--move);border-color:#c1d1d8}
 nav>i{width:1px;height:21px;background:#c4d3da;margin:0 1px}
 nav button{min-width:38px;padding:5px 9px}
@@ -164,6 +164,31 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 #actions{display:flex;align-items:stretch;gap:11px 8px;flex-wrap:wrap;margin-top:16px;padding-block:2px 7px}
 #actions:not(:has(button:not([hidden]))){margin-top:8px;padding:0}
 #actions button{flex:1 1 auto;max-width:100%}
+/* Keep the demand switch in the same place as the valve travels. */
+#demand{display:flex;align-items:stretch;gap:9px;margin:4px 0 16px}
+#demand button{min-height:45px;padding:8px 12px}
+#demand #demo{flex:1 1 auto;justify-content:space-between;text-align:left}
+#demo span{
+ width:44px;height:24px;flex:none;padding:3px;border-radius:16px;
+ background:#586e7a;box-shadow:inset 0 1px 3px #052b3f55;
+ transition:background-color .28s ease
+}
+#demo span:before{
+ content:'';display:block;height:18px;width:18px;border-radius:50%;background:white;
+ box-shadow:0 1px 3px #142f4299;transition:transform .32s var(--move)
+}
+#demand #demo[aria-checked=true]{
+ border-color:#6ea9a1;--edge:#599389;color:#06584e;background:linear-gradient(#f7fffe,#ddf1ed)
+}
+#demo[aria-checked=true] span{background:var(--teal)}
+#demo[aria-checked=true] span:before{transform:translateX(20px)}
+#demand #autoDemand[aria-pressed=true]{
+ background:var(--teal-face);border-color:var(--teal);color:#fff;--edge:var(--teal-edge)
+}
+@container (max-width:305px){
+ #demand{gap:6px;margin-bottom:12px}
+ #demand button{padding:6px 8px;font-size:.89rem}
+}
 #pair #isolate{width:100%;margin-bottom:7px}
 #internals{margin:0 -7px}
 #internals button{width:100%;justify-content:space-between;text-align:left;padding:7px;min-height:42px;font-size:.96rem;font-weight:700;color:#224758}
@@ -352,7 +377,7 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
  .reading #location{display:none}
  .reading #name{font-size:.925rem;line-height:1.32;color:var(--sub);font-weight:400;letter-spacing:0}
  #partName{margin:2px 0 0;font-size:1.38rem;color:#114e70;letter-spacing:-.025em;line-height:1.16}
- .reading #summary,.reading #middle #cabinet,.reading #bits>div:not(:has([aria-pressed=true])),
+ .reading #demand,.reading #summary,.reading #middle #cabinet,.reading #bits>div:not(:has([aria-pressed=true])),
  .reading #bits strong{display:none}
  .reading #mechanism{display:flex;flex-direction:column}
  .reading #mechanism #bits{order:-1;margin:0}

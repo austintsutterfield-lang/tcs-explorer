@@ -2,6 +2,7 @@
 // When the browser offers WebGL2, all mesh projection and lighting stay on
 // the GPU. There is no pixel readback or new canvas allocation while orbiting.
 import * as T from './three.js'
+import {distance,headerEnd} from './arrows.js'
 import {makeSoftware} from './software.js'
 
 const vertex=`
@@ -56,7 +57,9 @@ uniform float radius;
 uniform vec2 limits;
 uniform float phase;
 uniform float spacing;
-uniform float accent;
+uniform float flowGain;
+uniform float endGlow;
+uniform float tee;
 varying vec4 path;
 varying vec3 radiusVector;
 // Draw a screen-facing chevron on the actual tube surface. Its longitudinal
@@ -74,6 +77,10 @@ float marker(){
  if(across>scale*1.4+1.)return 0.;
  float s=path.w+dot(radiusVector,along)/rate;
  float edge=min(s-limits.x,limits.y-s);
+ // A signed tee distance identifies the two ends without clipping the
+ // active upstream markers as the bypass starts or stops passing flow.
+ float weight=flowGain;
+ if(tee!=0.)weight*=mix(endGlow,1.,smoothstep(0.,.058,tee>0.?tee-s:s+tee));
  float level=clamp(ceil(log2(spacing*px/112.)),0.,3.);
  float gap=spacing/exp2(level);
  float travel=gap*rate*px;
@@ -92,7 +99,7 @@ float marker(){
  vec2 b=vec2(-1.22,.8)*scale;
  float d=length(p-b*clamp(dot(p,b)/dot(b,b),0.,1.));
  float halfWidth=clamp(.263*scale,.68,2.1);
- return fade*smoothstep(0.,scale,edge*px*rate)*smoothstep(.036,.115,rate)*(1.-smoothstep(halfWidth-.48,halfWidth+.48,d));
+ return weight*fade*smoothstep(0.,scale,edge*px*rate)*smoothstep(.036,.115,rate)*(1.-smoothstep(halfWidth-.48,halfWidth+.48,d));
 }
 #endif
 void main(){
@@ -104,7 +111,7 @@ void main(){
  #endif
  c=mix(c,vec3(.957,.969,.973),wash);
  #ifdef PIPE
- if(limits.y>limits.x)c=mix(c,accent>0.?vec3(.027,.27,.42):wash>.1?vec3(.35,.42,.48):vec3(1.),marker()*(wash>.1?.48:1.));
+ if(limits.y>limits.x&&flowGain>0.)c=mix(c,wash>.1?vec3(.35,.42,.48):vec3(1.),marker()*(wash>.1?.48:1.));
  #endif
  #ifdef LEAF
  gl_FragColor=vec4(c,opacity);
@@ -176,7 +183,8 @@ export function renderer(canvas,scene,dynamic=false){
      defines.PIPE=1
      const small=pipe.mode==='internal'||pipe.layer==='inside'
      const spacing=small?.34:pipe.mode==='bypass'?.44:pipe.r>.1?.96:.79
-     Object.assign(uniforms,{radius:V(pipe.r),pixelsPerMetre:px,accent:V(Number(pipe.mode==='bypass')),
+     Object.assign(uniforms,{radius:V(pipe.r),pixelsPerMetre:px,flowGain:V(1),endGlow:V(0),
+      tee:V(headerEnd(pipe)*(pipe.mode==='return'?-1:1)),
       limits:V(new T.Vector2()),spacing:V(spacing),phase:V(0)})
      pipes.push({pipe,u:uniforms})
    }
@@ -200,7 +208,7 @@ export function renderer(canvas,scene,dynamic=false){
  })
  let lastCamera,lastWidth=0,lastHeight=0
  const ray=new T.Raycaster(),coord=new T.Vector2(),visible=[]
- function draw(camera,quick,clock=0,low=false,ppm=1,sync=true){
+ function draw(camera,quick,clock=0,drive=null,ppm=1,sync=true){
    if(lastCamera!==camera||sync||dynamic){
      lastCamera=camera
      sight.setFromMatrixColumn(camera.matrixWorld,2).normalize()
@@ -235,9 +243,11 @@ export function renderer(canvas,scene,dynamic=false){
    }
    for(const {pipe:{mode,total,stopped},u} of pipes){
      if(stopped){u.limits.value.set(0,0);continue}
-     const speed=mode==='rack'?(low?.104:.36):mode==='bypass'?.38:mode==='internal'?.224:.53
-     u.phase.value=(speed*clock)%(16*u.spacing.value)
-     u.limits.value.set(!low&&mode==='return'?5.54-(4.22+.266):0,!low&&mode==='bypass'?0:total-(!low&&mode==='supply'?5.54-(4.22-.266):0))
+     const open=drive?.open??0
+     u.phase.value=distance(mode,clock,drive)%(16*u.spacing.value)
+     u.flowGain.value=mode==='bypass'?open:1
+     u.endGlow.value=open
+     u.limits.value.set(0,total)
    }
    engine.render(sceneGL,camera)
  }

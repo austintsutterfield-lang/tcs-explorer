@@ -6,10 +6,71 @@ export const bypassPoints={
   disc:[.045,-.598,.056], outlet:[1.328,-.395,.11]
 }
 
+const period=14,fullSpeed=.38
+const clamp=x=>Math.max(0,Math.min(1,x))
+const ease=x=>{const u=clamp(x);return u*u*(3-2*u)}
+// Integrate a smooth stroke rather than multiplying elapsed time by the
+// current speed. The arrows keep their position when demand reverses.
+function integrated(t,a,b){
+ const u=clamp((t-a)/(b-a))
+ return (b-a)*u*u*u*(1-u*.5)+Math.max(0,t-b)
+}
+export function bypassCycle(t){
+ const stroke=clamp((t-.166)/.257)-clamp((t-.66)/.24)
+ const open=ease(stroke)
+ const travel=fullSpeed*period*(integrated(t,.166,.423)-integrated(t,.66,.90))
+ return {open,travel,stroke,reduced:t>=.166&&t<.66}
+}
+// Three complete passes in the automatic cycle. Manual and automatic
+// operation both measure travel in metres along the external crossover.
+const passesPerMetre=3/bypassCycle(1).travel
+
+// The overview, switch and cutaway share the same shaft position. Integrate
+// distance per frame so that a speed change never rephases moving arrows.
+export function bypassDrive(){
+ let stroke=0,velocity=0,cycle=0
+ return {
+   open:0,travel:0,rack:0,auto:false,reduced:false,
+   automatic(on){
+     if(on&&!this.auto){
+       // Join the appropriate half of the cycle without snapping the disc.
+       cycle=stroke===0?0:this.reduced?.166+.257*stroke:.66+.24*(1-stroke)
+     }
+     this.auto=on
+   },
+   tick(dt,low,run,instant){
+     const before=this.open
+     if(this.auto){
+       if(run)cycle=(cycle+dt/period)%1
+       const state=bypassCycle(cycle)
+       stroke=state.stroke
+       velocity=0
+       this.reduced=state.reduced
+     }else{
+       this.reduced=low
+       const target=Number(low)
+       if(instant)stroke=target
+       if(stroke!==target){
+         velocity+=((low?1:-1)-velocity)*(1-Math.exp(-dt*24))
+         stroke=clamp(stroke+velocity*dt/1.18)
+       }
+       if(stroke===target)velocity=0
+     }
+     this.open=ease(stroke)
+     if(run){
+       const fraction=(before+this.open)*.5
+       this.travel+=dt*fullSpeed*fraction
+       this.rack+=dt*(.36-.256*fraction)
+     }
+     return before!==this.open
+   }
+ }
+}
+
 // A section through the crossover, looking across the axis of the pipe.
 export function bypass(){
  const {root,mesh,block,shaft,drum,section,face}=kit()
- const pi=Math.PI,tau=2*pi,mid=-.418,bore=.463
+ const pi=Math.PI,mid=-.418,bore=.463
  const blue=0x247eae,ink=0x182f41,gun=0x354d60,alloy=0x8196a7,steel=0xb6c9d4,
        bright=0xe1e9ed,navy=0x21628b,orange=0xdd903c,gold=0xf1b552,bronze=0xb97c36
  const discRoot=new T.Group()
@@ -49,11 +110,13 @@ export function bypass(){
  spool('disc',-.242,.242,.675,.512,navy,0x6d9fb4)
  spool('disc',-.24,.24,.524,bore,ink,0x324754,0x192c36)
  spool('disc',-.134,.134,.702,.669,navy,0x487e9b)
- // Recessed fluid surfaces leave the central moving plate visible.
+ // Dim stagnant fluid on the return side. Keep the pipe colors fixed.
+ const fluid=[],supplyTint=new T.Color(blue)
  for(const s of [-1,1]){
    const id=s<0?'inlet':'outlet'
-   const side=face(id,[[bore,s<0?-1.731:0],[bore,s<0?0:1.731]],s<0?blue:0x187ab1,-.165,.02).m
+   const side=face(id,[[bore,s<0?-1.731:0],[bore,s<0?0:1.731]],s<0?0x316d8f:0x687f8d,-.165,.02).m
    side.rotation.z=-pi/2;side.position.y=mid
+   fluid.push({color:side.material.color,idle:side.material.color.clone()})
  }
  // Valve neck, lower trunnion and stem bushings.
  drum('stem',mid-.691,.145,.132,navy)
@@ -85,8 +148,8 @@ export function bypass(){
  block('drive',[.13,1.151,0],[1.20,.247,.718],orange,.065)
  block('drive',[.13,1.055,0],[1.198,.031,.717],0xd37022,.012)
  block('drive',[-.025,1.151,.358],[.457,.14,.015],ink,.014)
- const lamps=[]
- for(let i=0;i<7;i++)lamps.push(block('drive',[-.201+i*.059,1.151,.37],[.044,.074,.013],0x445563,.005))
+ const lamps=[],off=new T.Color(0x465a66),on=new T.Color(0x6ed7c7)
+ for(let i=0;i<7;i++)lamps.push(block('drive',[-.201+i*.059,1.151,.37],[.044,.074,.013],0x465a66,.005))
  for(const s of [-1,1])for(const x of [-.37,.63]){
    drum('drive',1.275,.038,.021,gun,8,x,.258*s)
    block('drive',[x,1.288,.258*s],[.048,.006,.009],steel)
@@ -107,22 +170,16 @@ export function bypass(){
    m.material.side=T.DoubleSide
    arrows.push({m,border,y:side*.166,offset:(i+(side<0?.49:0))/8})
  }
- const clamp=x=>Math.max(0,Math.min(1,x))
- const ease=x=>{const u=clamp(x);return u*u*(3-2*u)}
- const integrated=(t,a,b)=>{
-   const u=clamp((t-a)/(b-a))
-   return (b-a)*u*u*u*(1-u*.5)+Math.max(0,t-b)
- }
- function update(t){
-   const open=ease((t-.166)/.257)-ease((t-.66)/.24)
-   const angle=open*pi*.5
+ function update(t,selected,spread,drive){
+   const {open,travel}=drive??bypassCycle(t)
+   const angle=open*pi*.5,phase=travel*passesPerMetre
    discRoot.rotation.y=angle
-   for(let i=0;i<lamps.length;i++)lamps[i].material.color.setHex(i<Math.round(open*7)?0x6ed7c7:0x465a66)
-   const travel=(integrated(t,.166,.423)-integrated(t,.66,.90))*(3/.4855)
-   const strength=ease((open-.22)/.31)
+   for(let i=0;i<lamps.length;i++)lamps[i].material.color.lerpColors(off,on,ease(open*lamps.length-i))
+   const strength=ease((open-.08)/.69)
+   for(const {color,idle} of fluid)color.lerpColors(idle,supplyTint,open)
    for(const {m,border,y,offset} of arrows){
-     const u=(offset+travel)%1,x=(u-.5)*3.34
-     const z=.078+(.067+.281*Math.cos(angle))*(1-ease((Math.abs(x)-.48)/.565))
+     const u=(offset+phase)%1,x=(u-.5)*3.34
+     const z=.078+(.072+.289*Math.cos(angle))*(1-ease((Math.abs(x)-.48)/.565))
      m.position.set(x,mid+y,z)
      m.visible=strength>.001
      m.scale.setScalar(Math.max(.0001,strength*ease(Math.min(u,1-u)*29)))
@@ -131,5 +188,5 @@ export function bypass(){
    }
  }
  update(0)
- return {root,span:4.02,yaw:-.381,el:.18,period:14,update}
+ return {root,span:4.02,yaw:-.381,el:.18,period,update}
 }

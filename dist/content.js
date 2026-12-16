@@ -122,7 +122,7 @@ const entries = {
  bypass:[
  'The bypass connects the supply and return headers beyond the last rack.',
  'If rack flow drops below the combined minimum for the running CDUs, the valve routes the difference from supply to return.',
- 'Normally closed, the bypass sits beyond the last rack so flow reaches the ends of both headers when it opens.'
+ 'Beyond the last rack, the open valve keeps coolant moving through the ends of both headers. It closes as rack demand recovers.'
  ]
 }
 // One system-level consequence per equipment type, separate from the
@@ -154,11 +154,10 @@ const importance={
  drain:'Once the vessel is isolated, the crew can empty it for maintenance without draining the whole loop.',
  bypass:'The CDUs still need a minimum flow when rack demand drops. The bypass gives that flow a path back to the CDUs.'
 }
-export function description(part,low){
+export function description(part){
  const kind=part.kind==='rshut'?'shut':part.kind
  const [purpose,how,where]=entries[kind]
  let position=where
- if(part.kind==='bypass'&&low)position='The bypass is open. Coolant crosses to the return beyond the last rack, maintaining flow along both headers.'
  if(part.id==='vent-a')position='Above the return header, the vent releases air from the top of the separator before coolant drops to the buffer tank.'
  if(part.kind==='drain')position=where.replace('vessel',part.id==='drain'?'buffer tank':'air separator')
  return [purpose,how,position,importance[kind]]

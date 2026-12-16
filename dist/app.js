@@ -5,6 +5,7 @@ import {build,supply,hot} from './model.js'
 import {renderer} from './graphics.js'
 import {systemMarkers,clearMarkers} from './markers.js'
 import {inspect,openings} from './inspection.js'
+import {bypassDrive} from './bypass.js'
 import {description} from './content.js'
 
 const $=id=>document.getElementById(id)
@@ -179,9 +180,10 @@ function render(dt){
  camera.top=v.cy/v.scale;camera.bottom=-(H-v.cy)/v.scale
  camera.position.copy(v.target).addScaledVector(direction(v),50)
  camera.lookAt(v.target);camera.updateProjectionMatrix();camera.updateMatrixWorld()
- draw(camera,quick||gliding,clock,low,v.scale)
+ const retain=!cut&&chosen==='bypass'&&!animation&&!gliding
+ draw(camera,quick||gliding,clock,drive,v.scale,draw.gpu||retain)
  if(!cut&&!doors.moving&&!stage.classList.contains('travelling'))layout(camera,W,H,chosen,unit,chosen?panel.getBoundingClientRect():null,onMobile(),isolated,rackOpen)
- if(!draw.gpu)field=projectArrows({routes,view:v,normal:direction(v),R:right(v),U:up(v),draw,rx:w/W,ry:h/H,low,
+ if(!draw.gpu)field=projectArrows({routes,view:v,normal:direction(v),R:right(v),U:up(v),draw,rx:w/W,ry:h/H,drive,
   visible:({layer,id})=>layer==='interior'||layer==='inside'?doors.inside(id):true,
   related:(id,layer,route)=>highlight?pathMatches(id,route):!chosen||isRelated(id,chosen,layer)})
  dirty=gliding
@@ -199,7 +201,7 @@ function resize(){
 }
 function flowFrame(){
  ctx.clearRect(0,0,W,H)
- paintArrows(ctx,field,clock)
+ paintArrows(ctx,field,clock,drive)
 }
 // The flags rotate around their actuator shafts as a pair. The state
 // belongs to this rack only, independent of the coolant animation clock.
@@ -222,12 +224,50 @@ function turnFlags(dt){
  }
  if(turning)request(flags.some(f=>f.q!==f.target))
 }
+// One demand command drives the full loop and the close-up. No panel
+// rebuild or camera movement is needed when the user changes direction.
+const drive=bypassDrive()
+let manualDemand=false
+const bypassMeshes=group.children.filter(m=>m.userData.id==='bypass')
+const pointer=bypassMeshes.find(m=>m.userData.layer==='pointer')
+const spindle=pointer.geometry.boundingSphere.center
+const crossover=bypassMeshes.find(m=>m.userData.route)
+const cooling=new T.Color(supply),lit=new T.Color(0x6ed7c7)
+const lamps=bypassMeshes.filter(m=>m.userData.layer.startsWith('lamp'))
+function updateSwitch(){
+ $('demo').setAttribute('aria-checked',String(drive.auto?drive.reduced:low))
+ $('autoDemand').setAttribute('aria-pressed',String(drive.auto))
+}
+function positionValve(){
+ const q=drive.open
+ pointer.rotation.y=q*Math.PI/2
+ pointer.position.copy(spindle).applyQuaternion(pointer.quaternion).negate().add(spindle)
+ crossover.material.color.lerpColors(crossover.userData.original,cooling,q)
+ for(const lamp of lamps){
+   const index=Number(lamp.userData.layer.slice(4))
+   lamp.material.color.lerpColors(lamp.userData.original,lit,ease(q*7-index))
+ }
+}
+function advanceDemand(dt){
+ const inspecting=cut&&chosen==='bypass'
+ const run=inspecting?cut.playing:playing&&(!cut||worldLevel>.001)
+ const previous=drive.reduced
+ const changed=drive.tick(dt,low,run,reduce.matches)
+ if(drive.auto&&previous!==drive.reduced)updateSwitch()
+ if(!changed)return
+ positionValve()
+ if(worldLevel<=.001)return
+ if(!dirty&&!quick&&!animation&&draw.updateValve?.()){
+   if(!playing)flowFrame()
+ }else if(!dirty)request(false)
+}
 function tick(t){
  const dt=last?Math.max(0,Math.min(.09,(t-last)/1000)):0
  last=t
  if(animation)advance(t)
  if(doors.tick(dt))request(doors.moving)
  turnFlags(dt)
+ advanceDemand(dt)
  if(cut){
    if(cutLevel>0)cut.tick(t,cutLevel)
    if(worldLevel<=.001){
@@ -245,7 +285,7 @@ function tick(t){
  if(playing)clock+=dt
  const changed=dirty
  if(changed)render(dt)
- else if(playing&&draw.gpu)draw(camera,false,clock,low,shown.scale,false)
+ else if(playing&&draw.gpu)draw(camera,false,clock,drive,shown.scale,false)
  if(!draw.gpu&&(changed||playing))flowFrame()
  requestAnimationFrame(tick)
 }
@@ -298,7 +338,7 @@ function sceneState(animate=false){
  for(const f of flags)f.target=Number(!!isolated&&f.mesh.userData.id.endsWith(isolated))
  for(const mesh of group.children){
    const {id,layer,original}=mesh.userData
-   mesh.visible=mesh.userData.side?doors.shown(id):layer==='interior'||layer==='inside'?doors.inside(id):layer==='closed'?!low:layer==='open'?low:true
+   mesh.visible=mesh.userData.side?doors.shown(id):layer==='interior'||layer==='inside'?doors.inside(id):true
    if(!mesh.visible)continue
    active.push(mesh)
    const c=mesh.material.color
@@ -317,10 +357,11 @@ function sceneState(animate=false){
    if(draw.gpu&&hover===id&&layer!=='aligned'){data.to=0;c.copy(original).multiplyScalar(1.15).addScalar(.026)}
    data.wash=animate?data.from:data.to
  }
+ if(drive.open)positionValve()
  request(false)
 }
 function populate(slot=-1){
- const p=parts[chosen],desc=description(p,low)
+ const p=parts[chosen],desc=description(p)
  const open=!!unit&&p.kind==='cdu'
  const insideRack=rackOpen&&p.kind==='rack'
  const viewingInside=document.body.classList.contains('inspect')
@@ -398,8 +439,9 @@ function populate(slot=-1){
    $('cabinet').hidden=$('backUnit').hidden=true
  }
  ;['purpose','how','where'].forEach((id,i)=>$(id).textContent=desc[i])
- $('demo').hidden=chosen!=='bypass'||document.body.classList.contains('inspect')
- $('demo').textContent=low?'Restore rack demand':'Reduce rack demand'
+ $('demand').hidden=$('demo').hidden=chosen!=='bypass'
+ $('autoDemand').hidden=chosen!=='bypass'||!viewingInside
+ if(chosen==='bypass')updateSwitch()
  for(const button of $('items').children)button.setAttribute('aria-current',String(p.kind==='drain'?button.dataset.id===chosen:parts[button.dataset.id].kind===(pair?'shut':p.kind)))
  $('copy').scrollTop=0
 }
@@ -449,7 +491,7 @@ function remember(id,mode,returning){
  const ancestor=trail.findIndex(page=>page.id===id&&page.mode===mode)
  if(ancestor>=0){trail.length=ancestor;return}
  const v=animation?.end||view
- trail.push({id:chosen,mode:current,scroll:$('copy').scrollTop,low,isolated,
+ trail.push({id:chosen,mode:current,scroll:$('copy').scrollTop,low,manualDemand,isolated,
    sectionRack,ventChoice,parent:cutParent,slot:sectionSlot,inside:cut?.snapshot(),
    camera:cut?null:{...v,target:v.target.clone()},width:W,height:H})
 }
@@ -459,7 +501,7 @@ function goBack(){
  // Stepping through internal parts stays at the same level.
  if(cut?.leavePart())return
  if(isolated){$('isolate').click();return}
- if(low){$('demo').click();return}
+ if(low&&!cut){$('demo').click();return}
  const page=trail.pop()
  if(!page){
    select('')
@@ -484,7 +526,11 @@ function openSection(id,parent='',slot=-1,returning=null){
  if(cut)endSection()
  cutParent=parent;sectionSlot=slot
  const p=parts[id]
- unit=p.unit||'';rackOpen=false;chosen=id;low=false;isolated=''
+ const sameBypass=id==='bypass'&&chosen===id
+ manualDemand=sameBypass?manualDemand:returning?.manualDemand??false
+ low=sameBypass?low:returning?.low??false
+ drive.automatic(id==='bypass'&&!manualDemand)
+ unit=p.unit||'';rackOpen=false;chosen=id;isolated=''
  plateIndex=p.kind==='plate'?slot:-1
  if(p.kind==='ev'||p.kind==='plate')sectionRack=id.slice(-2)
  if(p.kind==='vent')ventChoice=id
@@ -510,7 +556,7 @@ function openSection(id,parent='',slot=-1,returning=null){
  }
  stage.setAttribute('aria-label',$('name').textContent+' cutaway. Select an internal part. Drag to tilt, scroll to zoom, shift-drag to pan. Escape closes the cutaway.')
  const layer=outgoing?.layer==='sectionCanvas'?'sectionAlt':'sectionCanvas'
- cut=inspect(p.kind,!reduce.matches,child=>openSection(child,id),layer)
+ cut=inspect(p.kind,sameBypass?playing:!reduce.matches,child=>openSection(child,id),layer,id==='bypass'?drive:null)
  sceneState(true)
  moveTo(detailView(id))
  cut.resize(W,H,onMobile(),panel.getBoundingClientRect())
@@ -529,7 +575,13 @@ function select(id,keep=false,reset=false,returning=null){
  if(cut)endSection(!id)
  toggleMenu(false)
  hover='';hideTip()
- chosen=id;autoFit=!id&&(restore?.autoFit??true);low=returning?.low??false;isolated=returning?.isolated??''
+ const sameBypass=id==='bypass'&&chosen===id
+ if(!sameBypass){
+   low=returning?.low??false
+   manualDemand=returning?.manualDemand??false
+ }
+ drive.automatic(false)
+ chosen=id;autoFit=!id&&(restore?.autoFit??true);isolated=returning?.isolated??''
  unit=parts[id]?.unit||(keep&&parts[id]?.kind==='cdu'?id.slice(-1):'')
  rackOpen=keep&&parts[id]?.kind==='rack'
  panel.hidden=!id;panel.inert=!id;document.body.classList.toggle('detail',!!id)
@@ -610,7 +662,24 @@ function play(run){
  $('play').setAttribute('aria-label',title);$('play').title=title+' (Space)'
  $('pauseicon').setAttribute('d',run?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4L20 12 6 20Z')
 }
-$('demo').onclick=()=>{low=!low;populate();play(true);sceneState()}
+function setDemand(reduced){
+ manualDemand=true
+ low=reduced
+ drive.automatic(false)
+ updateSwitch()
+}
+$('demo').onclick=()=>{
+ if(chosen==='bypass')setDemand(!(drive.auto?drive.reduced:low))
+}
+$('autoDemand').onclick=()=>{
+ if(!cut||chosen!=='bypass')return
+ if(drive.auto){setDemand(drive.reduced);return}
+ manualDemand=false
+ low=false
+ drive.automatic(true)
+ updateSwitch()
+ if(!cut.playing)play(true)
+}
 $('play').onclick=()=>play(!(cut?cut.playing:playing))
 $('home').onclick=()=>cut?cut.fit():select('',false,true)
 $('close').onclick=()=>select('')

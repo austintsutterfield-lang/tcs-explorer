@@ -50,6 +50,10 @@
 <button class="x" id="close" title="Return to full system" aria-label="Close details">×</button>
 </header>
 <div id="copy" aria-live="polite" tabindex="0" aria-labelledby="name">
+<div id="demand" role="group" aria-label="Minimum-flow bypass" hidden>
+<button id="demo" type="button" role="switch" aria-checked="false" hidden>Reduce rack demand<span aria-hidden="true"></span></button>
+<button id="autoDemand" type="button" aria-label="Automatic demand cycle" title="Automatic demand cycle" aria-pressed="false" hidden>Auto</button>
+</div>
 <div id="overview">
 <p id="purpose"></p>
 <div id="pair" hidden>
@@ -69,7 +73,6 @@
 <div id="insideGroup" hidden><h2 id="groupHeading">Inside the cabinet</h2><div id="internals" aria-labelledby="groupHeading"></div></div>
 <div id="actions">
 <button id="isolate" hidden>Show rack isolation</button>
-<button id="demo" hidden></button>
 <button id="backUnit" hidden></button>
 </div>
 </div>

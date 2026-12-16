@@ -25,7 +25,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export const openings={plate:'cold plate',bypass:'minimum-flow bypass valve',drain:'low-point drain',buffer:'buffer tank',exp:'expansion tank',vent:'high-point vent',air:'air separator',ev:'Energy Valve',pump:'pump',hx:'plate heat exchanger',filter:'return strainer',plc:'control panel',vfd:'pump drive'}
 
 // A dedicated orthographic view. The loop keeps its previous pose and play state.
-export function inspect(kind,run,openChild,layer='sectionCanvas'){
+export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
  const {root,span,yaw,el,period,update,isolate,portEnds,positionOf,setMode}=builders[kind]()
  const {parts:labels,summary}=guides[kind]
  $('summary').textContent=summary
@@ -60,6 +60,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
        : summary
    dirty=true
  }
+ let previousOpen=-1
  let circuit=''
  const isPlate=kind==='plate'
  let spread=0,separate=false,lift=null
@@ -244,6 +245,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
      if(k===1)lift=null
      dirty=true
    }
+   if(drive&&drive.open!==previousOpen){previousOpen=drive.open;dirty=true}
    if(!dirty&&!run&&!moving&&!changed)return
    const refresh=dirty||moving||changed
    const desired=[spin,tilt,zoom,px,py],k=1-Math.exp(-Math.max(.001,dt)*28)
@@ -264,7 +266,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    // comes forward on entry. Both objects stay live during a handoff.
    const [azimuth,elevation,magnification,x,y]=pose
    const angle=azimuth+(retired?.09:-.09)*(1-level)
-   update(position,selected,spread)
+   update(position,selected,spread,drive)
    const {w,h,size}=rect
    const scale=draw.gpu?Math.min(2,Math.max(1.35,devicePixelRatio),Math.sqrt(3000000/(w*h))):
      Math.min(1.66,Math.sqrt((moving||(level<1)?510000:run?855000:1870000)/(w*h)))

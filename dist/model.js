@@ -239,8 +239,15 @@ for(const [h,z] of [[yS,zS],[yR,zR]]){
 for(const i of [-1,1])coupling(V(5.87,yR,i*.207),Z,.112,true)
 collar(V(5.87,yR,0),Z,.193,.24,graph);drum(5.87,yR+.205,0,.058,.28,steel)
 box(5.87,yR+.378,0,.45,.20,.31,ink,.036);box(5.87,yR+.466,0,.422,.11,.30,orange,.027)
-drum(5.77,yR+.54,0,.064,.04,ink,16);layer='closed';box(5.77,yR+.564,0,.089,.008,.022,bright)
-layer='open';box(5.77,yR+.564,0,.022,.008,.089,light)
+// Quarter-turn position bar and bank of actuator lights face the aisle.
+drum(5.79,yR+.54,0,.096,.04,ink,32)
+box(6.093,yR+.427,0,.01,.086,.237,black,.004)
+layer='pointer'
+box(5.79,yR+.569,0,.151,.018,.035,0xf1b552,.005)
+for(let i=0;i<7;i++){
+ layer='lamp'+i
+ box(6.10,yR+.427,.091-i*.0304,.008,.054,.022,coal,.002)
+}
 layer=''
 vent('vent-s','AV-01',5.30,yS+.108,zS)
 vent('vent-r','AV-02',5.30,yR+.108,zR)
