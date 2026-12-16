@@ -20,13 +20,14 @@ import {coldPlate} from './coldplate.js'
 const builders={plate:coldPlate,bypass,drain,buffer,exp:expansion,air:separator,vent,ev:energy,pump,hx:exchanger,filter,plc,vfd}
 const $=id=>document.getElementById(id)
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+const focusDuration=490
 const compact=matchMedia('(max-width:960px), (any-pointer:coarse)')
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export const openings={plate:'cold plate',bypass:'minimum-flow bypass valve',drain:'low-point drain',buffer:'buffer tank',exp:'expansion tank',vent:'high-point vent',air:'air separator',ev:'Energy Valve',pump:'pump',hx:'plate heat exchanger',filter:'return strainer',plc:'control panel',vfd:'pump drive'}
 
 // A dedicated orthographic view. The loop keeps its previous pose and play state.
 export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
- const {root,span,yaw,el,period,update,isolate,portEnds,positionOf,setMode}=builders[kind]()
+ const {root,span,yaw,el,period,update,isolate,portEnds,positionOf,setMode,motionBounds=[]}=builders[kind]()
  const {parts:labels,summary}=guides[kind]
  $('summary').textContent=summary
  let canvas=$(layer),retired=false,level=-1
@@ -140,7 +141,8 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
      setReading()
      box=panel.getBoundingClientRect()
    }
-   const top=mobile?Math.max(56,$('controls').getBoundingClientRect().bottom+4):0
+   const top=mobile?Math.max(56,$('controls').getBoundingClientRect().bottom+4):
+     w<=960&&h<=500?$('back').getBoundingClientRect().bottom+4:0
    const bottom=mobile?box.top-2:$('controls').getBoundingClientRect().top-1
    const width=mobile?w:box.left,height=Math.max(80,bottom-top)
    const margin=tags.length&&width>660&&height>390?128:0
@@ -157,9 +159,14 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
        if(savedPose){savedPose[3]*=ratio;savedPose[4]*=ratio}
      }
    }
-   rect={x:0,y:top,w:width,h:height,size,margin,mobile,screenW:w,screenH:h}
-   Object.assign(canvas.style,{left:'0px',top:top+'px',width:width+'px',height:height+'px'})
+   // On Back, keep the existing drawing surface until the camera and the
+   // growing description have moved together. Shrinking it now cuts off the
+   // lower half of the old frame before the animation can even start.
+   const surfaceH=reframe?Math.max(height,rect.surfaceH):height
+   rect={x:0,y:top,w:width,h:height,surfaceH,size,margin,mobile,screenW:w,screenH:h}
+   Object.assign(canvas.style,{left:'0px',top:top+'px',width:width+'px',height:surfaceH+'px'})
    pan(0,0)
+   if(selected&&!reframe)framePart(selected)
  }
  function pan(x,y){
    const cap=Math.max(0,zoom*.52-.29)*rect.size
@@ -172,6 +179,37 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    ;[spin,tilt,zoom,px,py]=next
    moving=dirty=true
  }
+ // Measure once per selection, in the destination camera's right/up axes.
+ // Marker anchors describe the feature to favor, not the size of its housing.
+ function projectedBounds(right,up){
+   const basis=new T.Matrix4().set(
+     right.x,right.y,right.z,0, up.x,up.y,up.z,0,
+     0,0,1,0, 0,0,0,1)
+   const transform=new T.Matrix4()
+   let left=Infinity,bottom=Infinity,rightEdge=-Infinity,top=-Infinity
+   // The plate may still be separating when the next layer is selected.
+   if(isPlate)update(position,selected,Number(separate))
+   root.updateMatrixWorld(true)
+   root.traverseVisible(m=>{
+     if(!m.isMesh||!m.material.visible||!m.material.opacity)return
+     const p=m.geometry.attributes.position,e=transform.multiplyMatrices(basis,m.matrixWorld).elements
+     for(let i=0;i<p.count;i++){
+       const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+       const u=e[0]*x+e[4]*y+e[8]*z+e[12]
+       const v=e[1]*x+e[5]*y+e[9]*z+e[13]
+       left=Math.min(left,u);rightEdge=Math.max(rightEdge,u)
+       bottom=Math.min(bottom,v);top=Math.max(top,v)
+     }
+   })
+   // Include the full travel of any effects that leave the housing.
+   for(const edge of motionBounds){
+     const u=edge.dot(right),v=edge.dot(up)
+     left=Math.min(left,u);rightEdge=Math.max(rightEdge,u)
+     bottom=Math.min(bottom,v);top=Math.max(top,v)
+   }
+   if(isPlate)update(position,selected,spread)
+   return {left,right:rightEdge,top,bottom}
+ }
  function framePart(id){
    if(!id){
      if(savedPose)flyTo(savedPose)
@@ -179,15 +217,23 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
      return
    }
    const [yaw0,el0]=pose,wide=kind==='hx'&&['primary','secondary','heat'].includes(id)
-   const mag=Math.max(isPlate?(['channels','fins'].includes(id)?1.56:1.38):wide?(reading?1:1.08):1.34,savedPose[2])
+   const preferred=isPlate?(['channels','fins'].includes(id)?1.56:1.38):wide?(reading?1:1.08):1.34
    const point=new T.Vector3(...(isPlate?positionOf(id,innerPoints[kind][id],Number(separate)):innerPoints[kind][id]))
    const angle=isPlate?clamp(yaw0,-.42,.42):yaw0
    const tiltTo=!isPlate?el0:id==='tim'?.36:['chip','base'].includes(id)?.255:separate?.55:.94
    const right=new T.Vector3(Math.cos(angle),0,-Math.sin(angle))
    const up=new T.Vector3(-Math.sin(angle)*Math.sin(tiltTo),Math.cos(tiltTo),-Math.cos(angle)*Math.sin(tiltTo))
-   const scale=rect.size*mag/span
+   // Fit the whole cutaway in the clear area. Spend any extra room on
+   // moving the selected feature toward the center without cropping an edge.
+   const bounds=projectedBounds(right,up)
+   const {w,h,size,margin}=rect,pad=clamp(size*.044,11,26)
+   const scale=Math.min(Math.max(preferred,savedPose[2])*size/span,
+     (w-2*pad)/(bounds.right-bounds.left),(h-2*pad)/(bounds.top-bounds.bottom))
    const toward=wide?(reading?0:.22):isPlate?.69:.76
-   flyTo([angle,tiltTo,mag,-point.dot(right)*scale*toward,point.dot(up)*scale*toward])
+   const dx=w/2+margin*.42,dy=h/2
+   const x=clamp(dx-point.dot(right)*scale*toward,pad-bounds.left*scale,w-pad-bounds.right*scale)
+   const y=clamp(dy+point.dot(up)*scale*toward,pad+bounds.top*scale,h-pad+bounds.bottom*scale)
+   flyTo([angle,tiltTo,scale*span/size,x-dx,y-dy])
  }
  function magnify(f,x,y){
    const next=clamp(zoom*f,.62,3.5),rx=x==null?0:x-rect.w/2-rect.margin*.42,ry=y==null?0:y-rect.y-rect.h/2
@@ -205,12 +251,12 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
  }
  function fit(){if(isPlate){showPlate(false);return}if(selected)focus('');flyTo([yaw,el,1,0,0])}
  function ownerAt(x,y){
-   return draw.owner((x-rect.x)*canvas.width/rect.w,(y-rect.y)*canvas.height/rect.h)
+   return draw.owner((x-rect.x)*canvas.width/rect.w,(y-rect.y)*canvas.height/rect.surfaceH)
  }
  function pick(x,y,pad){
    // Treat the holes in the coalescing mesh as part of its selectable area.
    if(kind==='air'){
-     const point=new T.Vector3(2*(x-rect.x)/rect.w-1,1-2*(y-rect.y)/rect.h,0).unproject(cam)
+     const point=new T.Vector3(2*(x-rect.x)/rect.w-1,1-2*(y-rect.y)/rect.surfaceH,0).unproject(cam)
      const v=cam.getWorldDirection(new T.Vector3())
      point.addScaledVector(v,(.115-point.z)/v.z)
      if(Math.abs(point.x)<.351&&Math.abs(point.y)<.575)return 'media'
@@ -252,7 +298,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    moving=false
    if(flight){
      flight.elapsed+=Math.min(delta,.124)
-     const amount=reduce.matches?1:ease(flight.elapsed/.49)
+     const amount=reduce.matches?1:ease(flight.elapsed*1000/focusDuration)
      for(let n=0;n<5;n++)pose[n]=flight.start[n]+(desired[n]-flight.start[n])*amount
      if(amount===1)flight=null
      else moving=true
@@ -267,7 +313,11 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    const [azimuth,elevation,magnification,x,y]=pose
    const angle=azimuth+(retired?.09:-.09)*(1-level)
    update(position,selected,spread,drive)
-   const {w,h,size}=rect
+   if(!flight&&rect.surfaceH!==rect.h){
+     rect.surfaceH=rect.h
+     canvas.style.height=rect.h+'px'
+   }
+   const {w,surfaceH:h,size}=rect
    const scale=draw.gpu?Math.min(2,Math.max(1.35,devicePixelRatio),Math.sqrt(3000000/(w*h))):
      Math.min(1.66,Math.sqrt((moving||(level<1)?510000:run?855000:1870000)/(w*h)))
    const cw=Math.round(w*scale),ch=Math.round(h*scale)
@@ -275,11 +325,11 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    const factor=span/size/magnification/(.78+.22*level)
    const shift=rect.margin*.42
    cam.left=(-w/2-x-shift)*factor;cam.right=(w/2-x-shift)*factor
-   cam.top=(h/2+y)*factor;cam.bottom=(-h/2+y)*factor
+   cam.top=(rect.h/2+y)*factor;cam.bottom=cam.top-h*factor
    cam.position.set(14*Math.sin(angle)*Math.cos(elevation),14*Math.sin(elevation),14*Math.cos(angle)*Math.cos(elevation))
    cam.lookAt(0,0,0);cam.updateProjectionMatrix();cam.updateMatrixWorld()
    if(level>0)draw(cam,run||moving||level<1)
-   if(refresh&&!retired&&level>.88){placeTags();markers(cam,rect,selected,locate)}
+   if(refresh&&!retired&&level>.88){placeTags();markers(cam,h===rect.h?rect:{...rect,h},selected,locate)}
  }
  function setReading(){
    reading=!!(selected&&compact.matches)
@@ -305,13 +355,15 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    }else root.traverse(m=>{if(m.isMesh)m.userData.wash=selected&&m.userData.id!==selected?.54:0})
    for(const key in buttons)buttons[key].setAttribute('aria-pressed',String(selected===key))
    if(isPlate&&selected==='tim'&&!separate)savedPose=layerPose(true)
-   if(selected&&!savedPose)savedPose=[...pose]
+   // A second tap during Back should remember the intended overview,
+   // never a partial zoom measured against a moving panel.
+   if(selected&&!savedPose)savedPose=flight?[spin,tilt,zoom,px,py]:[...pose]
    setReading()
    if((wasReading||reading)&&rect.mobile){
      resize(rect.screenW,rect.screenH,true,panel.getBoundingClientRect(),true)
    }
    framePart(selected)
-   finishPanel?.()
+   finishPanel?.(rect.mobile?focusDuration:0)
    dirty=true
    if(restoring)return
    if(wasReading||reading){
@@ -406,7 +458,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    return true
  }
  function snapshot(){
-   return {selected,overviewScroll,circuit,separate,scenario,position,run,size:rect.size,
+   return {selected,overviewScroll,circuit,separate,scenario,position,run,size:rect.size,w:rect.w,h:rect.h,
      pose:[spin,tilt,zoom,px,py],savedPose:savedPose?.slice()}
  }
  function restore(state){
@@ -425,6 +477,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    overviewScroll=state.overviewScroll
    position=state.position;run=state.run
    flight=null;dirty=true
+   if(selected&&(state.w!==rect.w||state.h!==rect.h))framePart(selected)
  }
  return {step,leavePart,snapshot,restore,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run},get selected(){return selected}}
 }

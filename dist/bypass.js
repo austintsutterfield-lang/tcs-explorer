@@ -9,53 +9,23 @@ export const bypassPoints={
 const period=14,fullSpeed=.38
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>{const u=clamp(x);return u*u*(3-2*u)}
-// Integrate a smooth stroke rather than multiplying elapsed time by the
-// current speed. The arrows keep their position when demand reverses.
-function integrated(t,a,b){
- const u=clamp((t-a)/(b-a))
- return (b-a)*u*u*u*(1-u*.5)+Math.max(0,t-b)
-}
-export function bypassCycle(t){
- const stroke=clamp((t-.166)/.257)-clamp((t-.66)/.24)
- const open=ease(stroke)
- const travel=fullSpeed*period*(integrated(t,.166,.423)-integrated(t,.66,.90))
- return {open,travel,stroke,reduced:t>=.166&&t<.66}
-}
-// Three complete passes in the automatic cycle. Manual and automatic
-// operation both measure travel in metres along the external crossover.
-const passesPerMetre=3/bypassCycle(1).travel
+// Calibrate the speed of the internal arrows to the crossover flow.
+const passesPerMetre=1.1615
 
-// The overview, switch and cutaway share the same shaft position. Integrate
+// Both views use the same demand switch and shaft position. Integrate
 // distance per frame so that a speed change never rephases moving arrows.
 export function bypassDrive(){
- let stroke=0,velocity=0,cycle=0
+ let stroke=0,velocity=0
  return {
-   open:0,travel:0,rack:0,auto:false,reduced:false,
-   automatic(on){
-     if(on&&!this.auto){
-       // Join the appropriate half of the cycle without snapping the disc.
-       cycle=stroke===0?0:this.reduced?.166+.257*stroke:.66+.24*(1-stroke)
-     }
-     this.auto=on
-   },
+   open:0,travel:0,rack:0,
    tick(dt,low,run,instant){
-     const before=this.open
-     if(this.auto){
-       if(run)cycle=(cycle+dt/period)%1
-       const state=bypassCycle(cycle)
-       stroke=state.stroke
-       velocity=0
-       this.reduced=state.reduced
-     }else{
-       this.reduced=low
-       const target=Number(low)
-       if(instant)stroke=target
-       if(stroke!==target){
-         velocity+=((low?1:-1)-velocity)*(1-Math.exp(-dt*24))
-         stroke=clamp(stroke+velocity*dt/1.18)
-       }
-       if(stroke===target)velocity=0
+     const before=this.open,target=Number(low)
+     if(instant)stroke=target
+     if(stroke!==target){
+       velocity+=((low?1:-1)-velocity)*(1-Math.exp(-dt*24))
+       stroke=clamp(stroke+velocity*dt/1.18)
      }
+     if(stroke===target)velocity=0
      this.open=ease(stroke)
      if(run){
        const fraction=(before+this.open)*.5
@@ -171,7 +141,7 @@ export function bypass(){
    arrows.push({m,border,y:side*.166,offset:(i+(side<0?.49:0))/8})
  }
  function update(t,selected,spread,drive){
-   const {open,travel}=drive??bypassCycle(t)
+   const {open,travel}=drive??{open:0,travel:0}
    const angle=open*pi*.5,phase=travel*passesPerMetre
    discRoot.rotation.y=angle
    for(let i=0;i<lamps.length;i++)lamps[i].material.color.lerpColors(off,on,ease(open*lamps.length-i))

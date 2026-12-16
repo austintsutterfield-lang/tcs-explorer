@@ -87,7 +87,8 @@ function detailView(id){
  }
  const mobile=onMobile(),box=panel.getBoundingClientRect()
  const controls=$('controls').getBoundingClientRect()
- const available=mobile?W:box.left,upper=mobile?controls.bottom+4:0,lower=mobile?box.top:controls.top-2
+ const upper=mobile?controls.bottom+4:W<=960&&H<=500?$('back').getBoundingClientRect().bottom+4:0
+ const available=mobile?W:box.left,lower=mobile?box.top:controls.top-2
  const aw=Math.max(available-20,120),ah=Math.max(lower-upper-14,92)
  let scale=Math.min(aw,ah)/p.span
  if(['supply','return'].includes(id))scale=Math.min(aw/p.span,ah/(id==='return'?5.77:4.25))
@@ -227,7 +228,6 @@ function turnFlags(dt){
 // One demand command drives the full loop and the close-up. No panel
 // rebuild or camera movement is needed when the user changes direction.
 const drive=bypassDrive()
-let manualDemand=false
 const bypassMeshes=group.children.filter(m=>m.userData.id==='bypass')
 const pointer=bypassMeshes.find(m=>m.userData.layer==='pointer')
 const spindle=pointer.geometry.boundingSphere.center
@@ -235,8 +235,7 @@ const crossover=bypassMeshes.find(m=>m.userData.route)
 const cooling=new T.Color(supply),lit=new T.Color(0x6ed7c7)
 const lamps=bypassMeshes.filter(m=>m.userData.layer.startsWith('lamp'))
 function updateSwitch(){
- $('demo').setAttribute('aria-checked',String(drive.auto?drive.reduced:low))
- $('autoDemand').setAttribute('aria-pressed',String(drive.auto))
+ $('demo').setAttribute('aria-checked',String(low))
 }
 function positionValve(){
  const q=drive.open
@@ -251,9 +250,7 @@ function positionValve(){
 function advanceDemand(dt){
  const inspecting=cut&&chosen==='bypass'
  const run=inspecting?cut.playing:playing&&(!cut||worldLevel>.001)
- const previous=drive.reduced
  const changed=drive.tick(dt,low,run,reduce.matches)
- if(drive.auto&&previous!==drive.reduced)updateSwitch()
  if(!changed)return
  positionValve()
  if(worldLevel<=.001)return
@@ -440,7 +437,6 @@ function populate(slot=-1){
  }
  ;['purpose','how','where'].forEach((id,i)=>$(id).textContent=desc[i])
  $('demand').hidden=$('demo').hidden=chosen!=='bypass'
- $('autoDemand').hidden=chosen!=='bypass'||!viewingInside
  if(chosen==='bypass')updateSwitch()
  for(const button of $('items').children)button.setAttribute('aria-current',String(p.kind==='drain'?button.dataset.id===chosen:parts[button.dataset.id].kind===(pair?'shut':p.kind)))
  $('copy').scrollTop=0
@@ -491,7 +487,7 @@ function remember(id,mode,returning){
  const ancestor=trail.findIndex(page=>page.id===id&&page.mode===mode)
  if(ancestor>=0){trail.length=ancestor;return}
  const v=animation?.end||view
- trail.push({id:chosen,mode:current,scroll:$('copy').scrollTop,low,manualDemand,isolated,
+ trail.push({id:chosen,mode:current,scroll:$('copy').scrollTop,low,isolated,
    sectionRack,ventChoice,parent:cutParent,slot:sectionSlot,inside:cut?.snapshot(),
    camera:cut?null:{...v,target:v.target.clone()},width:W,height:H})
 }
@@ -527,9 +523,7 @@ function openSection(id,parent='',slot=-1,returning=null){
  cutParent=parent;sectionSlot=slot
  const p=parts[id]
  const sameBypass=id==='bypass'&&chosen===id
- manualDemand=sameBypass?manualDemand:returning?.manualDemand??false
  low=sameBypass?low:returning?.low??false
- drive.automatic(id==='bypass'&&!manualDemand)
  unit=p.unit||'';rackOpen=false;chosen=id;isolated=''
  plateIndex=p.kind==='plate'?slot:-1
  if(p.kind==='ev'||p.kind==='plate')sectionRack=id.slice(-2)
@@ -576,11 +570,7 @@ function select(id,keep=false,reset=false,returning=null){
  toggleMenu(false)
  hover='';hideTip()
  const sameBypass=id==='bypass'&&chosen===id
- if(!sameBypass){
-   low=returning?.low??false
-   manualDemand=returning?.manualDemand??false
- }
- drive.automatic(false)
+ if(!sameBypass)low=returning?.low??false
  chosen=id;autoFit=!id&&(restore?.autoFit??true);isolated=returning?.isolated??''
  unit=parts[id]?.unit||(keep&&parts[id]?.kind==='cdu'?id.slice(-1):'')
  rackOpen=keep&&parts[id]?.kind==='rack'
@@ -656,29 +646,16 @@ for(const id of index){
 function play(run){
  if(cut)cut.play(run)
  else playing=run
- const title=(run?'Pause':'Play')+(cut?' cycle':' flow')
+ const title=(run?'Pause':'Play')+(cut&&chosen!=='bypass'?' cycle':' flow')
  $('play').dataset.state=run?'playing':'paused'
  $('play').querySelector('span').textContent=cut?(run?'Pause':'Play'):'Flow'
  $('play').setAttribute('aria-label',title);$('play').title=title+' (Space)'
  $('pauseicon').setAttribute('d',run?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4L20 12 6 20Z')
 }
-function setDemand(reduced){
- manualDemand=true
- low=reduced
- drive.automatic(false)
- updateSwitch()
-}
 $('demo').onclick=()=>{
- if(chosen==='bypass')setDemand(!(drive.auto?drive.reduced:low))
-}
-$('autoDemand').onclick=()=>{
- if(!cut||chosen!=='bypass')return
- if(drive.auto){setDemand(drive.reduced);return}
- manualDemand=false
- low=false
- drive.automatic(true)
+ if(chosen!=='bypass')return
+ low=!low
  updateSwitch()
- if(!cut.playing)play(true)
 }
 $('play').onclick=()=>play(!(cut?cut.playing:playing))
 $('home').onclick=()=>cut?cut.fit():select('',false,true)

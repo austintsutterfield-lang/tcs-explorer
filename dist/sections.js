@@ -377,7 +377,8 @@ export function vent(){
    escaping(i,x,.604+u*1.173,.21,(.024+.011*(i%2))*pulse(0,.05,.83,1,t))
   }
  }
- return {root,span:3.96,yaw:-.165,el:.102,period:14,update}
+ const motionBounds=[V(se,1.82,.21)]
+ return {root,span:3.96,yaw:-.165,el:.102,period:14,update,motionBounds}
 }
 
 export function separator(){
@@ -443,5 +444,6 @@ export function separator(){
    released(i,.037+.161*t*Math.sin(i*4),1.595+.365*t,.021,.023*pulse(0,.119,.83,1,t))
   }
  }
- return {root,span:4.27,yaw:-.17,el:.131,period:13,update}
+ const motionBounds=[V(-.15,1.99,.021),V(.225,1.99,.021)]
+ return {root,span:4.27,yaw:-.17,el:.131,period:13,update,motionBounds}
 }

@@ -38,11 +38,13 @@ export function panelChange(panel){
  const initial=panel.hidden?0:panel.offsetHeight
  resizing?.cancel()
  resizing=null
- return ()=>{
+ return (focusMs=0)=>{
    if(!initial||panel.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return
    const final=panel.offsetHeight
    if(Math.abs(final-initial)<2)return
    resizing=panel.animate([{height:initial+'px'},{height:final+'px'}],
-     {duration:290,easing:'cubic-bezier(.2,.68,.29,1)'})
+     // Match the cutaway camera's smoothstep when the model shares this space.
+     focusMs?{duration:focusMs,easing:'cubic-bezier(.333333,0,.666667,1)'}:
+       {duration:290,easing:'cubic-bezier(.2,.68,.29,1)'})
  }
 }

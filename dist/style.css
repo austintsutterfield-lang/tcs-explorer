@@ -165,7 +165,7 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 #actions:not(:has(button:not([hidden]))){margin-top:8px;padding:0}
 #actions button{flex:1 1 auto;max-width:100%}
 /* Keep the demand switch in the same place as the valve travels. */
-#demand{display:flex;align-items:stretch;gap:9px;margin:4px 0 16px}
+#demand{display:flex;margin:4px 0 16px}
 #demand button{min-height:45px;padding:8px 12px}
 #demand #demo{flex:1 1 auto;justify-content:space-between;text-align:left}
 #demo span{
@@ -182,11 +182,8 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 }
 #demo[aria-checked=true] span{background:var(--teal)}
 #demo[aria-checked=true] span:before{transform:translateX(20px)}
-#demand #autoDemand[aria-pressed=true]{
- background:var(--teal-face);border-color:var(--teal);color:#fff;--edge:var(--teal-edge)
-}
 @container (max-width:305px){
- #demand{gap:6px;margin-bottom:12px}
+ #demand{margin-bottom:12px}
  #demand button{padding:6px 8px;font-size:.89rem}
 }
 #pair #isolate{width:100%;margin-bottom:7px}
