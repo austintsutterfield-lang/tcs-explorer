@@ -1,5 +1,5 @@
 // Orthographic fallback for browsers without a working WebGL2 context.
-// The overview bakes geometry once. Section views track moving parts and
+// The overview bakes stationary geometry once. Section views track moving parts and
 // deforming geometry without retransforming the stationary housing each frame.
 export function makeSoftware(canvas, THREE, scene, opts={}) {
   const dynamic=opts.dynamic===true;
@@ -10,6 +10,8 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
   const bounds = new THREE.Box3();
   const ids = [''], idIndex = new Map([['', 0]]);
   let image, pixels, depth, owners, W = 0, H = 0, atlas;
+  let underDoors;
+  const fading=[];
   let view=0, cacheView=-1, staticImage, staticDepth, staticOwners;
   function readMap(map) {
     if (!map) return null;
@@ -95,8 +97,10 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     if (!mesh.geometry.attributes.position?.count) return;
     const id = mesh.userData.id ?? '';
     if (!idIndex.has(id)) idIndex.set(id, ids.push(id)-1);
-    const part={mesh, center:new THREE.Vector3(), owner:idIndex.get(id), visible:true,
-                matrix:dynamic?new THREE.Matrix4():null, moving:false,
+    const leaf=!!mesh.userData.side;
+    const hinges=leaf||mesh.userData.layer==='aligned';
+    const part={mesh, center:new THREE.Vector3(), owner:idIndex.get(id), visible:true, leaf,
+                matrix:dynamic?new THREE.Matrix4():hinges?mesh.matrixWorld.clone():null, moving:false,
                 color:mesh.material.color?.getHex(), fog:0, mapVersion:mesh.material.map?.version};
     prepare(part);
     parts.push(part);
@@ -326,6 +330,26 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     }
     raster(part,W,H,pixels,depth,false,quick);
   }
+  // Composite all the hardware at once against the existing scene. This
+  // avoids blending the front face, liner and handles over one another.
+  function fadeDoors(m,scale,quick){
+    if(underDoors?.length!==pixels.length)underDoors=new Uint32Array(pixels.length);
+    underDoors.set(pixels);
+    const opacity=[];
+    for(const part of fading){
+      opacity[part.owner]=part.mesh.material.opacity;
+      drawPart(part,m,scale,quick);
+    }
+    for(let i=0;i<pixels.length;i++){
+      const bg=underDoors[i],fg=pixels[i];
+      if(bg===fg)continue;
+      const a=opacity[owners[i]],b=1-a;
+      if(!bg){pixels[i]=(fg&0xffffff)|(Math.round(255*a)<<24);continue;}
+      pixels[i]=0xff000000 | ((fg&255)*a+(bg&255)*b)
+        | ((((fg>>8)&255)*a+((bg>>8)&255)*b)<<8)
+        | ((((fg>>16)&255)*a+((bg>>16)&255)*b)<<16);
+    }
+  }
   function draw(camera, quick=false) {
     if (!canvas.width || !canvas.height) return;
     const lastView=view;
@@ -351,6 +375,14 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     }
     for (const part of parts) {
       let shown=part.mesh.visible && part.mesh.material.visible!==false;
+      if(!dynamic&&shown&&part.matrix){
+        part.mesh.updateMatrixWorld();
+        if(!part.matrix.equals(part.mesh.matrixWorld)){
+          part.matrix.copy(part.mesh.matrixWorld);
+          prepare(part);
+          atlas=undefined;
+        }
+      }
       if (dynamic) {
         for (let parent=part.mesh.parent; shown && parent; parent=parent.parent) shown=parent.visible;
         if (shown) {
@@ -378,9 +410,12 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
       pixels.set(staticImage); depth.set(staticDepth); owners.set(staticOwners);
     } else {
       pixels.fill(0); owners.fill(0); depth.fill(-Infinity);
+      fading.length=0;
       for (const part of parts) {
-        if (!useCache || !part.moving) drawPart(part,m,scale,quick);
+        if(part.leaf&&part.visible&&part.mesh.material.opacity<1)fading.push(part);
+        else if (!useCache || !part.moving) drawPart(part,m,scale,quick);
       }
+      if(fading.length)fadeDoors(m,scale,quick);
       if (useCache) {
         if (staticImage?.length!==pixels.length) {
           staticImage=new Uint32Array(W*H);

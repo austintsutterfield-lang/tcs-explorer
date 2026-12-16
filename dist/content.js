@@ -1,6 +1,6 @@
 const entries = {
  cdu:[
- 'The CDU circulates coolant through the technology cooling system (TCS) and transfers rack heat to facility water.',
+ 'The coolant distribution unit (CDU) circulates coolant through the racks and transfers heat to facility water.',
  'Warm coolant passes through a strainer. Two parallel pumps send it through a plate heat exchanger to the blue supply header.',
  'Shared headers let both CDUs carry the cooling load across the entire row.'
  ],
@@ -9,19 +9,24 @@ const entries = {
  'Both trains are running. Each draws from the common return, cools its share of the flow and feeds the common supply.',
  'Parallel piping gives each CDU a direct path from the warm return, without passing through the other unit.'
  ],
+ cdusupply:[
+ 'This header collects cooled liquid from both CDUs.',
+ 'Coolant rises from each heat exchanger. The two streams meet at the tee and flow down to the rack supply main.',
+ 'Straight risers keep the paths short. The main steps down between the headers so it can cross under the warm return.'
+ ],
  cdureturn:[
  'The return header divides flow from the buffer tank between the two CDUs.',
  'One drop feeds each CDU. Pump speed and resistance in each train determine how the flow splits.',
  'A header directly above the inlets allows short, straight drops. Fewer bends reduce pressure loss before the pumps.'
  ],
  filter:[
- 'The strainer keeps debris out of both pumps.',
- 'A screen traps larger particles as coolant passes through. Pressure drop rises as debris collects.',
- 'One screen ahead of the split protects both pumps. If it clogs, both pumps can lose inlet pressure.'
+ 'The Y-strainer catches debris in warm coolant returning from the racks.',
+ 'Coolant passes through the screen. Larger particles stay inside it. As debris builds up, the pressure drop across the screen rises.',
+ 'Both pumps draw through this strainer. A blockage here can reduce inlet pressure at both pumps at once.'
  ],
  pump:[
  'The pumps create the pressure difference that drives flow around the loop.',
- 'P1 and P2 share an inlet. Open the cutaway to see how the impeller in each pump adds energy to the coolant.',
+ 'Each spinning impeller pushes coolant outward. The casing slows the flow and converts some of that speed into pressure.',
  'Parallel pumps can deliver more flow at the same pressure rise. One exchanger cools their combined discharge.'
  ],
  hx:[
@@ -29,10 +34,15 @@ const entries = {
  'Primary facility water flows down. Secondary TCS coolant rises in alternate channels. The plates keep the fluids apart.',
  'Downstream of the pumps, the exchanger removes both rack and pump heat before coolant reaches the supply header.'
  ],
- control:[
- 'The controller regulates coolant flow and supply temperature.',
- 'It varies pump speed to hold the pressure difference between headers and adjusts facility water flow to hold TCS supply temperature.',
- 'Each controller uses its own CDU outlet temperature so the units can respond to different loads.'
+ plc:[
+ 'The control panel distributes power, protects the pump circuits and houses the programmable logic controller (PLC).',
+ 'In this example, a transfer switch selects feed A or B. Each pump drive has its own breaker. A 24 V DC supply powers the controls.',
+ 'The PLC reads the pressure difference across the rack loop to set pump speed. It also uses supply temperature to adjust how much facility water passes through the heat exchanger.'
+ ],
+ vfd:[
+ 'Each pump has a variable frequency drive (VFD) that sets the speed of its motor.',
+ 'Each breaker feeds fixed-frequency, three-phase AC to L1, L2 and L3. The drive converts it to DC, then sends pulses through U, V and W to control motor voltage and frequency.',
+ 'The PLC sends a speed request over the green control cable. Follow the amber input and blue output bands to trace power from the control panel through each drive to its own pump.'
  ],
  facility:[
  'Facility water carries heat from the CDU back to the cooling plant.',
@@ -50,14 +60,9 @@ const entries = {
  'The two shutoffs sit side by side. Closing both cuts off the supply and prevents the return header from feeding a rack leak.'
  ],
  shut:[
- 'The supply shutoff stops incoming coolant from reaching the rack.',
- 'An electric actuator closes the blue supply drop. The shutoff beside it closes the return path.',
- 'This valve sits upstream of the rack manifold so one closure stops supply to every cold plate. The return can still feed a leak until its own shutoff closes.'
- ],
- rshut:[
- 'The return shutoff prevents coolant from flowing back into a leaking rack from the shared return header.',
- 'Warm coolant normally flows up through the Energy Valve, then through this shutoff. Its electric actuator closes the return path during isolation.',
- 'Placing the shutoff downstream of the Energy Valve keeps the meter and the rack between the two isolation points. The return shutoff sits beside the supply shutoff.'
+ 'These two electric valves isolate one rack from both headers.',
+ 'Coolant flows down the blue supply and back up the orange return. In this example, a leak alarm tells both actuators to close together.',
+ 'The supply valve sits before the rack manifold. The return valve sits downstream of the Energy Valve, keeping the meter and the rack inside the isolated section.'
  ],
  crope:[
  'The yellow sensing cable detects coolant that reaches the CDU collection tray.',
@@ -76,7 +81,7 @@ const entries = {
  ],
  plate:[
  'The copper plate draws heat from the processor beneath it.',
- 'Open a cold plate to follow the coolant through its channels and see how heat reaches the liquid through the copper base.',
+ 'Heat passes through the copper base into the fins. Coolant flowing between the fins carries the heat away.',
  'Direct contact with the processor shortens the heat path. Manifolds beside the plates keep the hoses short.'
  ],
  ev:[
@@ -95,8 +100,8 @@ const entries = {
  'All rack returns meet on this high, horizontal run. Air rises to the vent before coolant drops to the buffer tank.'
  ],
  buffer:[
- 'The extra coolant in the tank slows temperature swings as rack load changes.',
- 'When servers draw more power, the extra heat spreads through a larger volume of coolant. That gives the CDUs time to respond.',
+ 'The buffer tank adds coolant volume to the return side of the loop.',
+ 'Warm return coolant mixes with liquid already in the tank. The larger volume heats up more slowly than the incoming stream.',
  'The tank steadies return temperature before flow splits between CDUs. Cooled supply goes straight to the racks.'
  ],
  exp:[
@@ -110,21 +115,51 @@ const entries = {
  'Air gathers at local high points. A vent here releases pockets that could restrict flow through the header.'
  ],
  drain:[
- 'This valve drains the vessel during service.',
+ 'This valve lets coolant out of the vessel during service.',
  'The drain normally stays closed. During service, air enters the isolated vessel through a vent as coolant drains.',
  'An outlet at the bottom of the vessel lets gravity drain the coolant below the main connections.'
  ],
  bypass:[
- 'The bypass maintains minimum CDU flow when rack demand falls.',
+ 'The bypass connects the supply and return headers beyond the last rack.',
  'If rack flow drops below the combined minimum for the running CDUs, the valve routes the difference from supply to return.',
  'Normally closed, the bypass sits beyond the last rack so flow reaches the ends of both headers when it opens.'
  ]
 }
+// One system-level consequence per equipment type, separate from the
+// operating principle and the reason for the location shown in the model.
+const importance={
+ cdu:'The CDU lets the rack loop run at a different temperature and pressure from the facility water loop.',
+ train:'With separate paths, one CDU can still serve the racks while the other is offline, up to its available capacity.',
+ cdusupply:'Both CDUs feed the same header, so either one can send coolant to every rack.',
+ cdureturn:'A restriction in the common return can limit flow to both CDUs at once.',
+ filter:'Catching debris here protects the pumps and keeps particles out of narrow cold plate passages.',
+ pump:'If flow falls too low, the chips can overheat even when the supply coolant is cold.',
+ hx:'Keeping the two fluids separate lets the TCS use coolant suited to the cold plates.',
+ plc:'A backup feed can take over if the active source fails. A fault on one pump circuit can trip its breaker while the other circuit stays powered.',
+ vfd:'When fewer racks need coolant, slowing the pumps can save power and prevent excess pressure across the rack branches.',
+ facility:'If facility water stops flowing, heat builds up even while the CDU pumps keep running.',
+ supply:'The last rack gets cooled liquid directly from the CDUs, just like the first.',
+ branch:'The crew can adjust flow or isolate one rack while the others keep cooling.',
+ shut:'Closing the supply alone can leave a leak fed by pressure in the return header. Closing both valves blocks both paths.',
+ crope:'An early alarm gives the crew a chance to catch a small leak before it spreads beyond the cabinet.',
+ rrope:'A rack-specific alarm helps the crew find a leak quickly in a long row of identical racks.',
+ rack:'Each rack needs enough flow to cool its processors, even when total flow through the system looks normal.',
+ plate:'Good contact between the chip and the plate keeps the processor cooler at the same coolant temperature.',
+ ev:'Limiting flow through one rack helps prevent it from taking coolant that other racks need.',
+ return:'A restriction here can reduce flow through several racks at once, even when the supply temperature looks normal.',
+ air:'Removing bubbles helps prevent air pockets from blocking coolant flow through the cold plates.',
+ buffer:'When rack load rises suddenly, the extra coolant slows the temperature rise and gives the CDUs time to respond.',
+ exp:'Without room for the coolant to expand, even a small rise in temperature can cause a sharp pressure increase.',
+ vent:'Trapped air can leave part of the loop short of coolant after filling. The vent gives that air a way out.',
+ drain:'Once the vessel is isolated, the crew can empty it for maintenance without draining the whole loop.',
+ bypass:'The CDUs still need a minimum flow when rack demand drops. The bypass gives that flow a path back to the CDUs.'
+}
 export function description(part,low){
- const [purpose,how,where]=entries[part.kind]
+ const kind=part.kind==='rshut'?'shut':part.kind
+ const [purpose,how,where]=entries[kind]
  let position=where
  if(part.kind==='bypass'&&low)position='The bypass is open. Coolant crosses to the return beyond the last rack, maintaining flow along both headers.'
  if(part.id==='vent-a')position='Above the return header, the vent releases air from the top of the separator before coolant drops to the buffer tank.'
  if(part.kind==='drain')position=where.replace('vessel',part.id==='drain'?'buffer tank':'air separator')
- return [purpose,how,position]
+ return [purpose,how,position,importance[kind]]
 }

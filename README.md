@@ -4,7 +4,9 @@ An interactive 3D model of a technology cooling system. Follow coolant from two 
 
 **[Open the interactive 3D model](https://austintsutterfield-lang.github.io/tcs-explorer/)**
 
-Select a **+** to look inside. Try an IT rack, open a cold plate, then choose **Heat path** to separate the layers.
+Select **+** to see what a component does and why it matters. Select **Look inside** or press **+** again to open it. Try an IT rack, open a cold plate, then choose **Heat path** to separate the layers.
+
+Inside either CDU, select a pump, strainer, heat exchanger, control panel or variable frequency drive. On the drive, compare the amber three-phase input with the blue motor output as the green speed request changes.
 
 ## Downloads
 
@@ -23,8 +25,8 @@ The Windows build is portable and unsigned. Use the HTML version if company poli
 | --- | --- |
 | Orbit, zoom and pan with a mouse | Drag, scroll, Shift-drag |
 | Orbit, zoom and pan on touchscreens | Drag with one finger, pinch, drag with two fingers |
-| Inspect equipment | Select it or open the Parts menu |
-| Open a cutaway or inspect an internal part | Select a plus sign |
+| Inspect equipment | Select it, use **+** or open the Parts menu |
+| Open a cutaway | Choose **Look inside** or select the same **+** again |
 | Step through components | Previous and Next, or left and right arrow keys |
 | Go back one level | Select **Back** in the top left. From an internal part, this returns to the whole cutaway. |
 | Return to the system | Select **×** in the details panel. |

@@ -25,13 +25,10 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:
 nav,section{position:absolute;box-shadow:var(--lift);border:1px solid #dce3e7;background:#fff}
 #back{
  position:absolute;z-index:5;left:max(var(--gutter),env(safe-area-inset-left));
- top:max(var(--gutter),env(safe-area-inset-top));padding:0 18px;min-height:46px;
- font-weight:700;color:var(--action);background:#fff;
- border:1px solid var(--line);border-radius:12px;box-shadow:var(--lift);
+ top:max(var(--gutter),env(safe-area-inset-top));
  animation:pop .2s var(--move)
 }
-@media(hover:hover){#back:hover{background:var(--light)}}
-#back:active{background:#dae9f1}
+#back svg{width:20px;height:20px;stroke-width:2.2;flex:none}
 nav{left:50%;bottom:max(20px,env(safe-area-inset-bottom));translate:-50% 0;border-radius:13px;display:flex;align-items:center;padding:5px;gap:1px;z-index:3;white-space:nowrap;transition:left .52s var(--move)}
 nav>i{width:1px;height:20px;background:var(--line);margin:0 4px}
 nav button{min-width:38px}
@@ -71,20 +68,70 @@ h1{font-size:clamp(1.5rem,2vw,1.8rem);font-weight:700;line-height:1.16;letter-sp
 h2{font-size:1.035rem;line-height:1.32;letter-spacing:-.012em;margin:20px 0 5px;color:var(--ink)}
 p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 #purpose,#summary{color:#2e4655;font-size:1.035rem;line-height:1.48}
-#foot{margin-top:12px;border-top:1px solid var(--line);padding-top:11px;gap:3px}
-#foot button{min-height:38px;font-size:.9375rem}
-#previous{margin-left:-9px;color:#365567}
-#next{background:#edf3f6;color:#1c506b;font-weight:700;padding-inline:16px;min-width:79px}
-#next:hover{background:#deedf4}
-#middle button{color:var(--action)}
-#actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px}
-#actions:not(:has(button:not([hidden]))){margin-top:8px}
-#actions button{min-height:42px;flex:1 1 auto;max-width:100%}
-#actions #cabinet{background:#203e50;color:white;font-weight:700}
-#actions #cabinet:hover{background:#29536b}
-#actions #isolate,#actions #demo,#actions #backUnit{border:1px solid #cad6dc;color:#284a5b}
-#actions #isolate{font-weight:700;background:#eaf3f7;border-color:transparent;color:#1b536d}
-#actions #isolate:hover{background:#dcecf4}
+/* The cutaway action stays with the equipment name while the copy scrolls. */
+#panel{container-type:inline-size}
+#entry:empty{display:none}
+#entry{flex:none;margin-left:auto;padding-bottom:3px}
+#panel header:has(#entry button){gap:10px}
+#panel header:has(#entry button) h1{font-size:clamp(1.28rem,6.5cqi,1.66rem)}
+/* Keep the lower edge planted as the button face lifts and presses. */
+#back,#entry button,#actions button,#pair #isolate,#foot button,#bits .jump{
+ --depth:3px;--edge:#004e49;--shift:0px;
+ min-height:44px;padding:7px 13px;gap:8px;
+ border:1px solid #006960;border-radius:9px;
+ background:linear-gradient(#007e70,#006c62);color:white;
+ font-size:.975rem;line-height:1.2;font-weight:700;
+ translate:0 var(--shift);
+ box-shadow:inset 0 1px 0 #ffffff50,0 calc(var(--depth) - var(--shift)) 0 var(--edge),0 5px 9px -3px #00443e50;
+ transition:translate .15s var(--move),box-shadow .15s var(--move),filter .15s
+}
+#back,#entry button{white-space:nowrap}
+#insideIcon{width:21px;height:21px;stroke-width:1.8;flex:none}
+@media(hover:hover){
+ :is(#back,#entry button,#actions button,#pair #isolate,#foot button,#bits .jump):hover{--shift:-1px;filter:brightness(1.05)}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ #back svg,#insideIcon .lid{transition:transform .18s var(--move)}
+ #back:hover svg{transform:translateX(-2px)}
+ #entry button:hover .lid{transform:translateY(-1.35px)}
+}
+:is(#back,#entry button,#actions button,#pair #isolate,#foot button,#bits .jump):active{--shift:calc(var(--depth) - 1px);filter:brightness(.94)}
+:is(#back,#entry button,#actions button,#pair #isolate,#foot button,#bits .jump):focus-visible{outline:3px solid #173c53;outline-offset:3px}
+/* Lighter secondary faces keep the next step clear in three-button rows. */
+#foot{align-items:stretch;margin-top:12px;border-top:1px solid var(--line);padding-top:11px;gap:8px}
+#middle{display:contents}
+#foot button{
+ --depth:2px;min-height:38px;font-size:.9375rem;padding:4px 12px;flex-shrink:1;
+ text-wrap:balance
+}
+#foot button:not(#next){
+ --edge:#94bfba;border-color:#a6cfc9;color:#07554f;background:linear-gradient(#f9fffe,#dfefed)
+}
+#foot #next{min-width:clamp(64px,23cqi,82px)}
+@container (max-width:350px){
+ #panel header:has(#entry button){gap:7px}
+ #entry button{font-size:.93rem;gap:6px;padding-inline:10px}
+ #insideIcon{width:19px;height:19px}
+ #foot button{font-size:.9rem;padding-inline:8px}
+}
+@container (max-width:310px){
+ #panel header:has(#entry button) h1{font-size:1.16rem}
+ #entry button{font-size:.9rem;padding-inline:8px;gap:5px}
+ #foot{gap:6px}
+ #foot button{font-size:.875rem;padding:3px 6px}
+}
+@container (max-width:271px){
+ #panel header:has(#entry button){flex-wrap:wrap;row-gap:3px}
+ #panel header:has(#entry button) .title{flex:1}
+ #entry{order:1;width:100%}
+ #entry button{width:100%}
+ #foot button{padding-inline:4px}
+}
+#importance h2{color:#175777}
+#actions{display:flex;align-items:stretch;gap:11px 8px;flex-wrap:wrap;margin-top:16px;padding-block:2px 7px}
+#actions:not(:has(button:not([hidden]))){margin-top:8px;padding:0}
+#actions button{flex:1 1 auto;max-width:100%}
+#pair #isolate{width:100%;margin-bottom:7px}
 #internals{margin:0 -7px}
 #internals button{width:100%;justify-content:space-between;text-align:left;padding:8px;min-height:38px;font-size:1rem}
 #internals button:after{content:'+';color:#476276;font-size:1.1rem}
@@ -98,9 +145,8 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 #bits button[aria-pressed=true]{background:#eaf4f9;box-shadow:inset 3px 0 0 #257ca8}
 #bits button[aria-pressed=true] strong{color:#154f6f}
 #bits>div:not(.nested) button[aria-pressed=true] strong:after{content:'−'}
-#bits .nested strong{padding-right:58px}
-#bits .jump{position:absolute;right:1px;top:calc(var(--row-pad) - 6px);min-height:32px;font-size:.91rem;color:var(--action);font-weight:700;padding:3px 7px}
-#bits .jump:hover{background:#dcedf6}
+#bits .nested strong{min-height:29px;padding-right:58px}
+#bits .jump{--depth:2px;position:absolute;right:2px;top:calc(var(--row-pad) - 5px);min-height:32px;font-size:.91rem;padding:3px 7px}
 #trace{margin-top:13px}
 #traceModes,#plateViews:not([hidden]){display:flex;background:#ebf1f4;padding:3px;border-radius:8px;gap:3px}
 #plateViews{margin-top:13px}
@@ -130,8 +176,10 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 .pin[data-side=left]:after{left:0}
 .pin[data-side=right]:after{right:0}
 .pin.below:after{bottom:auto;top:calc(100% + 3px)}
-.pin:focus-visible:after{opacity:1;visibility:visible}
-@media(hover:hover){.pin:hover:after{opacity:1;visibility:visible;transition:opacity .12s .14s}}
+.pin:not(.current):focus-visible:after{opacity:1;visibility:visible}
+@media(hover:hover) and (pointer:fine){
+ .pin:not(.current).pointing:hover:after{opacity:1;visibility:visible;transition:opacity .12s .14s}
+}
 #stage.dragging .pin,#stage.travelling .pin{pointer-events:none}
 #stage.dragging .pin:after,#stage.travelling .pin:after,#pins .pin[hidden]:after{display:none}
 /* The hit area closes immediately. The dot follows its projected anchor
@@ -161,15 +209,13 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 @media(max-width:760px){
  #panel{width:auto;max-width:535px;height:var(--reading-height,48%);max-height:48%;right:11px;left:11px;top:auto;translate:none;margin:auto;bottom:max(9px,env(safe-area-inset-bottom));padding:9px 17px 6px}
  nav{bottom:max(14px,env(safe-area-inset-bottom))}
- #back{left:max(9px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));min-height:49px;padding-inline:14px}
+ #back{left:max(9px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));min-height:46px;padding-inline:10px;gap:6px}
+ .detail #routes{transition:none}
  .detail nav{bottom:auto;top:max(8px,env(safe-area-inset-top));left:calc(50% + 36px);transition:none}
  .detail #menu{bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 56px)}
  h1{font-size:1.37rem}h2{margin:15px 0 4px;font-size:1rem}
  p,#purpose,#summary{font-size:1rem;line-height:1.43}
  #bits{margin-top:12px}
- #foot button{font-size:.889rem;padding-inline:7px;min-width:0;flex-shrink:1}
- #foot>button{max-width:39%}
- #next{min-width:60px}
  #trace{margin-top:8px}
 }
 @media(max-width:525px){
@@ -180,7 +226,11 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
  #play{min-width:35px}body:not(.detail) #play span{display:none}
  #menu{width:min(342px,94%)}
 }
-@media(max-width:440px){.detail #play span{display:none}}
+@media(max-width:440px){
+ .detail #play span{display:none}
+ #back{font-size:.89rem;padding-inline:8px;gap:4px}
+ #back svg{width:17px;height:17px}
+}
 @media(max-width:385px){#list svg{display:none}nav button{padding:3px 4px;min-width:29px}nav>i{margin:0 1px}#routes button{gap:3px}#play{min-width:29px}}
 @media(max-width:335px){#routes i{width:6px;height:6px}nav{padding:3px}nav>i{margin:0;width:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
@@ -198,7 +248,8 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
  #items button,#internals button,#actions button,#foot button{min-height:44px}
  #traceModes button,#plateViews button{min-height:38px}
  #overview{display:flex;flex-direction:column}
- #purpose{order:-3}
+ #purpose{order:-4}
+ #importance{order:-3}
  #insideGroup:not([hidden]){order:-2}
  #actions{order:-1}
  #actions:has(button:not([hidden])){margin:12px 0 2px}
@@ -216,30 +267,20 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
  .reading #bits button[aria-pressed=true]{
    padding:4px 0 0;background:none;box-shadow:none;color:#2e4655;line-height:1.45;cursor:text;user-select:text
  }
- .reading #bits .jump{position:static;margin-top:7px;padding:0 14px;background:var(--light);min-height:40px}
+ .reading #bits .jump{position:static;margin:7px 0 5px;padding:0 14px;min-height:44px}
  .reading #bits .jump:after{content:attr(data-component)}
  .reading #bits .swatches{position:static;margin-top:6px;gap:17px}
  .reading #allParts{font-weight:700}
  .reading #copy{padding-bottom:2px}
  #bits .jump{min-height:38px}
  #bits button:not(.jump){line-height:1.42}
- #bits .nested strong{padding-right:60px}
+ #bits .nested strong{min-height:35px;padding-right:60px}
  #bits>div:not(.nested) strong:after{font-size:1.28rem}
  #pins .pin{width:34px;height:34px;top:-17px;left:-17px;-webkit-tap-highlight-color:transparent}
  #pins .pin:before{width:20px;height:20px;background-size:10px 1.7px,1.7px 10px}
- #pins .pin.named{z-index:3}
- #pins .pin.named:before{background-color:#125b80;color:white;border-color:white;box-shadow:0 0 0 2px #125b80}
- #pins .pin.named[aria-pressed=true]:before{background-size:9px 1.7px,0 0}
- #pins .pin.named:not([hidden]):after{
-   display:block;visibility:visible;opacity:1;background:#114e70;color:#fff;
-   width:max-content;max-width:var(--label-max,225px);white-space:normal;box-sizing:border-box;
-   left:50%;right:auto;translate:calc(-50% + var(--label-x,0px)) 0;
-   font-weight:700;font-size:.9rem;line-height:1.2;letter-spacing:-.008em;
-   padding:6px 10px;border-radius:6px;box-shadow:0 2px 6px #14385229;
-   transition:opacity .16s
- }
- #pins:has(.named:not([hidden])) .pin:not(.named):not(:focus-visible):after{visibility:hidden}
- #stage.dragging #pins .pin:not(.named):after{display:none}
+ #pins .pin.current{z-index:3}
+ #pins .pin.current:before{background-color:#125b80;color:white;border-color:white;box-shadow:0 0 0 2px #125b80}
+ #pins .pin.current[aria-pressed=true]:before{background-size:9px 1.7px,0 0}
 }
 @media (max-width:760px){
  #panel.reading{--reading-height:clamp(218px,27%,238px)}
@@ -247,7 +288,6 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
  #panel.reading:has(#bits .nested [aria-pressed=true]){--reading-height:clamp(267px,33%,286px)}
  #panel header{padding-bottom:5px}
  #foot{margin-top:7px;padding-top:4px}
- #middle{flex-shrink:0}
  .detail nav button{min-width:41px;min-height:41px}
  .detail nav{padding:3px}
  #controls{max-width:calc(100% - 8px)}
@@ -258,9 +298,6 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 }
 @media(max-width:365px){
  #panel{left:6px;right:6px;padding-inline:13px}
- #foot button{padding-inline:4px;font-size:.875rem}
- #previous{margin-left:-4px}
- #foot{gap:1px}
  #panel header h1{font-size:1.19rem}
  #panel.reading header h1{font-size:.875rem}
  #partName{font-size:1.21rem}
@@ -277,11 +314,47 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
  #panel h1{font-size:1.24rem}
  #panel.reading #name{font-size:.92rem}
  #partName{font-size:1.22rem}
- #foot{margin-top:6px;padding-top:4px;gap:0}
- #foot button{min-width:0;font-size:.875rem;padding-inline:5px}
+ #foot{margin-top:6px;padding-top:4px}
  .detail nav,.detail #menu{left:calc((100% - clamp(264px,45%,385px) - max(8px,env(safe-area-inset-right))) / 2);top:auto}
  .detail nav{bottom:max(8px,env(safe-area-inset-bottom))}
  .detail nav button{min-width:36px;padding-inline:5px}
  .detail #play span{display:none}
  .detail #menu{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 57px);width:min(340px,50%)}
+}
+
+/* The two paths are shown in the same order as the faces in the aisle. */
+#pair{margin-top:12px;order:-4}
+#valveStates{display:flex;justify-content:space-between;gap:9px;margin-bottom:14px}
+#valveStates.reverse{flex-direction:row-reverse}
+#valveStates div{display:flex;align-items:center;justify-content:space-between;gap:5px;flex:1;
+ font-size:.94rem;color:var(--ink);padding:4px 7px 4px 9px;border-left:4px solid var(--cool)}
+#valveStates div+div{border-left-color:var(--warm)}
+#valveStates strong{color:#05685a}
+#valveStates.closed strong{color:#a2301e}
+/* The panel conditions change only on a deliberate selection. */
+#panelModes{display:flex;gap:5px;padding:2px 0 6px;margin:3px 0 7px}
+#panelModes button{font-size:.925rem;font-weight:700;padding:6px 7px;min-height:41px;flex:1 1 auto;
+ background:linear-gradient(#f9fffe,#dfefed);color:#07554f;border:1px solid #a6cfc9;
+ box-shadow:0 2px 0 #94bfba;line-height:1.16}
+#panelModes button:hover{filter:brightness(.97)}
+#panelModes [aria-pressed=true]{background:linear-gradient(#007e70,#006c62);color:#fff;border-color:#006960;box-shadow:0 2px 0 #004e49}
+#panelModes button:active{translate:0 1px;box-shadow:none}
+.reading #panelModes{display:none}
+@container (max-width:322px){
+ #valveStates div{font-size:.875rem;padding:2px 2px 2px 6px}
+ #panelModes button{font-size:.875rem;padding-inline:3px}
+ #panelModes{gap:4px}
+ #pair{margin-top:8px}
+ #valveStates{margin-bottom:10px}
+}
+@container (max-width:247px){
+ #valveStates div{flex-wrap:wrap;gap:1px 5px}
+ #panelModes{display:grid;grid-template-columns:1fr 1fr}
+ #panelModes button:last-child{grid-column:1/-1}
+}
+
+@media (max-width:420px),(max-height:510px){
+ /* Keep the full touch area while leaving more of the breaker faces visible. */
+ #pins .pin.panel-device:before{width:15px;height:15px;background-size:8px 1.6px,1.6px 8px}
+ #pins .pin.panel-device.current:before{background-size:8px 1.6px,0 0}
 }

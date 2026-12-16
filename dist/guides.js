@@ -1,6 +1,10 @@
 // The reading order stays fixed. These keys also identify the corresponding
 // pickable meshes and set the order of Previous part and Next part.
+import {filterGuide} from './filter.js'
+import {plcGuide} from './plc.js'
+import {vfdGuide} from './vfd.js'
 export const guides={
+ filter:filterGuide,plc:plcGuide,vfd:vfdGuide,
  plate:{
   summary:'White arrows follow the coolant as it warms from blue to orange. Select Heat path to separate the layers. Gold arrows trace heat from the chip.',
   parts:{

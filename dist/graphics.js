@@ -43,6 +43,9 @@ const fragment=`
 varying vec3 pigment;
 varying vec2 tex;
 uniform float wash;
+#ifdef LEAF
+uniform float opacity;
+#endif
 #ifdef DECAL
 uniform sampler2D label;
 #endif
@@ -103,7 +106,11 @@ void main(){
  #ifdef PIPE
  if(limits.y>limits.x)c=mix(c,accent>0.?vec3(.027,.27,.42):wash>.1?vec3(.35,.42,.48):vec3(1.),marker()*(wash>.1?.48:1.));
  #endif
+ #ifdef LEAF
+ gl_FragColor=vec4(c,opacity);
+ #else
  gl_FragColor=vec4(c,1.);
+ #endif
 }`
 
 // Measure displayed frames. Some software GL drivers report hardware
@@ -156,6 +163,10 @@ export function renderer(canvas,scene,dynamic=false){
    const metal=orig.isMeshBasicMaterial?-1:orig.metalness??Math.min(1,(orig.specular?.r||0)*5.9)
    const uniforms={sight:V(sight),base:V(new T.Color()),metal:V(metal),floorShade:V(dynamic?0:1),wash:V(0)}
    const defines={}
+   if(m.userData.side){
+     defines.LEAF=1
+     uniforms.opacity=V(1)
+   }
    if(orig.map){
      defines.DECAL=1
      orig.map.colorSpace=T.NoColorSpace
@@ -169,12 +180,23 @@ export function renderer(canvas,scene,dynamic=false){
       limits:V(new T.Vector2()),spacing:V(spacing),phase:V(0)})
      pipes.push({pipe,u:uniforms})
    }
-   const material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,defines,uniforms,side:orig.side})
+   const shader={vertexShader:vertex,fragmentShader:fragment,defines,uniforms,side:orig.side}
+   const material=new T.ShaderMaterial(shader)
    const copy=new T.Mesh(m.geometry,material)
    copy.frustumCulled=!dynamic
    copy.matrixAutoUpdate=false
+   // While a leaf fades, resolve its nearest surface first. The handle,
+   // liner and display then fade as a solid assembly without ghosting.
+   let mask
+   if(defines.LEAF){
+     mask=new T.Mesh(m.geometry,new T.ShaderMaterial({...shader,transparent:true,colorWrite:false}))
+     mask.matrixAutoUpdate=false
+     mask.renderOrder=1
+     copy.renderOrder=2
+     sceneGL.add(mask)
+   }
    sceneGL.add(copy)
-   members.push({copy,m,u:uniforms})
+   members.push({copy,m,u:uniforms,mask})
  })
  let lastCamera,lastWidth=0,lastHeight=0
  const ray=new T.Raycaster(),coord=new T.Vector2(),visible=[]
@@ -185,10 +207,20 @@ export function renderer(canvas,scene,dynamic=false){
      px.value=ppm
      scene.updateMatrixWorld(true)
      visible.length=0
-     for(const {copy,m,u} of members){
+     for(const {copy,m,u,mask} of members){
        let show=m.visible&&m.material.visible
        for(let p=m.parent;show&&p;p=p.parent)show=p.visible
        copy.visible=show
+       if(mask){
+         const opacity=m.material.opacity
+         mask.visible=show&&opacity<1
+         if(mask.visible){
+           mask.matrix.copy(m.matrixWorld)
+           mask.matrixWorldNeedsUpdate=true
+         }
+         u.opacity.value=opacity
+         copy.material.transparent=opacity<1
+       }
        if(!show)continue
        visible.push(m)
        copy.matrix.copy(m.matrixWorld)
@@ -239,6 +271,6 @@ export function renderer(canvas,scene,dynamic=false){
    ray.setFromCamera(coord,lastCamera)
    return ray.intersectObjects(visible,false)[0]?.object.userData.id||''
  }
- draw.dispose=()=>{for(const {copy} of members)copy.material.dispose();sceneGL.clear();engine.renderLists.dispose()}
+ draw.dispose=()=>{for(const {copy,mask} of members){copy.material.dispose();mask?.material.dispose()}sceneGL.clear();engine.renderLists.dispose()}
  return draw
 }

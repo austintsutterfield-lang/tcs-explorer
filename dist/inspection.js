@@ -8,22 +8,25 @@ import {buffer,expansion,vent,separator} from './sections.js'
 import {energy} from './energy.js'
 import {pump} from './pump.js'
 import {exchanger} from './exchanger.js'
+import {filter} from './filter.js'
+import {plc} from './plc.js'
+import {vfd} from './vfd.js'
 
 import {bypass} from './bypass.js'
 import {drain} from './drain.js'
 
 import {coldPlate} from './coldplate.js'
 
-const builders={plate:coldPlate,bypass,drain,buffer,exp:expansion,air:separator,vent,ev:energy,pump,hx:exchanger}
+const builders={plate:coldPlate,bypass,drain,buffer,exp:expansion,air:separator,vent,ev:energy,pump,hx:exchanger,filter,plc,vfd}
 const $=id=>document.getElementById(id)
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 const compact=matchMedia('(max-width:960px), (any-pointer:coarse)')
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
-export const openings={plate:'cold plate',bypass:'minimum-flow bypass valve',drain:'low-point drain',buffer:'buffer tank',exp:'expansion tank',vent:'high-point vent',air:'air separator',ev:'Energy Valve',pump:'pump',hx:'plate heat exchanger'}
+export const openings={plate:'cold plate',bypass:'minimum-flow bypass valve',drain:'low-point drain',buffer:'buffer tank',exp:'expansion tank',vent:'high-point vent',air:'air separator',ev:'Energy Valve',pump:'pump',hx:'plate heat exchanger',filter:'return strainer',plc:'control panel',vfd:'pump drive'}
 
 // A dedicated orthographic view. The loop keeps its previous pose and play state.
 export function inspect(kind,run,openChild,layer='sectionCanvas'){
- const {root,span,yaw,el,period,update,isolate,portEnds,positionOf}=builders[kind]()
+ const {root,span,yaw,el,period,update,isolate,portEnds,positionOf,setMode}=builders[kind]()
  const {parts:labels,summary}=guides[kind]
  $('summary').textContent=summary
  let canvas=$(layer),retired=false,level=-1
@@ -38,6 +41,25 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
  const panel=$('panel'),copy=$('copy'),allParts=$('allParts'),partName=$('partName')
  allParts.onclick=()=>focus('')
  const ports=$('ports'),trace=$('trace'),modes=$('traceModes')
+ const scenarios=$('panelModes')
+ let scenario='normal'
+ scenarios.hidden=!setMode
+ if(setMode){
+   for(const b of scenarios.children)b.onclick=()=>showScenario(b.dataset.mode,true)
+   showScenario('normal')
+ }
+ function showScenario(mode,animate=false){
+   if(selected)focus('')
+   scenario=mode
+   for(const b of scenarios.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
+   setMode(mode,animate&&run&&!reduce.matches)
+   $('summary').textContent=mode==='transfer'
+     ? 'Feed A failed. The transfer switch disconnects A before connecting B. Feed B now powers both pump circuits and the controls.'
+     :mode==='trip'
+       ? 'The pump 1 breaker trips on overcurrent. An auxiliary contact alerts the PLC. Feed A still powers pump 2 and the controls.'
+       : summary
+   dirty=true
+ }
  let circuit=''
  const isPlate=kind==='plate'
  let spread=0,separate=false,lift=null
@@ -355,6 +377,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    if(isPlate){
      $('coolantView').onclick=$('heatView').onclick=null
    }
+   if(setMode)for(const b of scenarios.children)b.onclick=null
    clearMarkers()
    ports.hidden=true;ports.replaceChildren()
    for(const b of modes.children)b.onclick=null
@@ -379,10 +402,11 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    return true
  }
  function snapshot(){
-   return {selected,overviewScroll,circuit,separate,position,run,size:rect.size,
+   return {selected,overviewScroll,circuit,separate,scenario,position,run,size:rect.size,
      pose:[spin,tilt,zoom,px,py],savedPose:savedPose?.slice()}
  }
  function restore(state){
+   if(setMode)showScenario(state.scenario)
    if(isPlate){
      layerPose(state.separate)
      spread=Number(state.separate);lift=null
@@ -398,5 +422,5 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    position=state.position;run=state.run
    flight=null;dirty=true
  }
- return {step,leavePart,snapshot,restore,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run}}
+ return {step,leavePart,snapshot,restore,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run},get selected(){return selected}}
 }

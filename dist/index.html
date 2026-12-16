@@ -10,8 +10,8 @@
 </head>
 <body>
 <main aria-label="Technology cooling system">
-<button id="back" type="button" hidden>Back</button>
-<div id="stage" tabindex="0" role="application" aria-label="3D cooling loop. Select equipment for details or a plus sign to open it. Drag to orbit, scroll to zoom, shift-drag to pan, or use the Parts menu. Escape resets the view.">
+<button id="back" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Back</button>
+<div id="stage" tabindex="0" role="application" aria-label="3D cooling loop. Select equipment or a plus sign for an overview. Select the same plus again or choose Look inside to open it. Drag to orbit, scroll to zoom, shift-drag to pan, or use the Parts menu. Escape resets the view.">
 <div id="world"><canvas id="model"></canvas><canvas id="flow"></canvas></div>
 <canvas class="cut" id="sectionCanvas" hidden></canvas><canvas class="cut" id="sectionAlt" hidden></canvas>
 <div id="pins" role="group" aria-label="Explore model components"></div>
@@ -43,24 +43,42 @@
 <h1 id="name"></h1>
 <h2 id="partName" aria-live="polite" aria-atomic="true" hidden></h2>
 </div>
+<div id="entry"><button id="cabinet" type="button" hidden><svg id="insideIcon" aria-hidden="true" viewBox="0 0 24 24">
+<path class="lid" d="m12 2.5 9.5 4.4-9.5 4.4-9.5-4.4Z" fill="currentColor" fill-opacity=".3"/>
+<path d="M2.5 11.3 12 15.7l9.5-4.4v6.4L12 22l-9.5-4.3Z M12 15.7V22"/>
+</svg></button></div>
 <button class="x" id="close" title="Return to full system" aria-label="Close details">×</button>
 </header>
 <div id="copy" aria-live="polite" tabindex="0" aria-labelledby="name">
 <div id="overview">
 <p id="purpose"></p>
+<div id="pair" hidden>
+<div id="valveStates" role="group" aria-label="Rack shutoff positions">
+<div>Supply <strong id="supplyState"></strong></div>
+<div>Return <strong id="returnState"></strong></div>
+</div>
+</div>
+<div id="importance">
+<h2>Why it matters</h2>
+<p id="why"></p>
+</div>
 <h2 id="howTitle">How it works</h2>
 <p id="how"></p>
 <h2 id="whereTitle">In the loop</h2>
 <p id="where"></p>
 <div id="insideGroup" hidden><h2 id="groupHeading">Inside the cabinet</h2><div id="internals" aria-labelledby="groupHeading"></div></div>
 <div id="actions">
-<button id="cabinet" hidden></button>
 <button id="isolate" hidden>Show rack isolation</button>
 <button id="demo" hidden></button>
 <button id="backUnit" hidden></button>
 </div>
 </div>
 <div id="mechanism" hidden>
+<div id="panelModes" role="group" aria-label="Control panel scenario" hidden>
+<button data-mode="normal" aria-pressed="true">Normal</button>
+<button data-mode="transfer" aria-pressed="false">Lose feed A</button>
+<button data-mode="trip" aria-pressed="false">Overcurrent</button>
+</div>
 <p id="summary"></p>
 <div id="plateViews" role="group" aria-label="Cold plate view" hidden>
 <button id="coolantView" aria-pressed="true">Coolant flow</button>

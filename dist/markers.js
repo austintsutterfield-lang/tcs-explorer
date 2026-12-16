@@ -13,7 +13,7 @@ let current=[],mode=''
 // Sample a ring on the body of each part, in model metres. A visible
 // fastener or a sliver of valve body is not enough to identify the part.
 const radius={cdu:.68,rack:.42,buffer:.355,exp:.30,air:.21,bypass:.097,
- drain:.054,vent:.078,ev:.093,shut:.066,rshut:.066,rrope:.032,crope:.041,filter:.067,pump:.132,control:.119,hx:.21,facility:.036,plate:.032}
+ drain:.054,vent:.078,ev:.093,shut:.066,rshut:.066,rrope:.032,crope:.041,filter:.067,pump:.132,plc:.092,vfd:.061,hx:.21,facility:.036,plate:.032}
 const cross=[[0,0],[-1,0],[1,0],[0,1],[0,-1]]
 const circle=n=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n),Math.sin(i*2*Math.PI/n)])
 const ring=circle(8),rim=circle(16)
@@ -55,12 +55,14 @@ function clearSpot(surface,pin,dx,dy,edge){
 // The end fittings can trade places on screen as the camera orbits.
 // Probe the body once, then look for a free circle near it. Keep the
 // current offset while it fits so small camera movements stay smooth.
-function offsets(dx,dy,wide){
+function offsets(dx,dy,kind){
  const options=[[dx,dy]]
- for(const r of wide?[27,20,32]:[18,24,13,29]){
+ // Keep each plate's marker on the narrow vertical stack in its rack.
+ const side=kind==='plate'?0:Math.sign(dx)||1
+ for(const r of kind==='bypass'?[27,20,32]:[18,24,13,29]){
    for(const i of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6]){
      const a=i*Math.PI/6
-     options.push([Math.sign(dx)*r*Math.cos(a),-r*Math.sin(a)])
+     options.push([side*r*Math.cos(a),-r*Math.sin(a)])
    }
  }
  return options
@@ -70,22 +72,26 @@ export function systemMarkers(parts,activate,group){
  const outer=[],inside={A:[],B:[]},racks={}
  function add(list,id,a,name,dx=0,dy=0,key=id,slot=-1){
    const {kind,header}=parts[id]
-   const choices=(kind==='bypass'||header)?offsets(dx,dy,kind==='bypass'):null
-   list.push({id,key,kind,p:point(a),name,dx,dy,choices,action:()=>activate(id,slot)})
+   // Small screens can crowd a drain or a pair of internal parts.
+   // Try another clear spot without relaxing the visibility test on the body.
+   const choices=(header||['bypass','drain','pump','plate','filter','plc','vfd'].includes(kind))?offsets(dx,dy,kind):null
+   list.push({id,key,kind,p:point(a),name,dx,dy,choices,exterior:list===outer&&name.startsWith('Open '),action:()=>activate(id,slot)})
  }
  for(const [id,p] of Object.entries(parts)){
    const [x,y,z]=p.spot
    const k=id.at(-1),side=z>0?1:-1,tag=p.tag
    if(p.kind==='cdu'){
-     add(outer,id,[x,1.63,z],'Open CDU '+k)
+     add(outer,id,[x,1.39,z],'Open CDU '+k)
      const local=(name,d,h,u,l,dx=0,dy=0,suffix='')=>{
        const key=name+k
        add(inside[k],key,[x+d,h,z+u],l,dx,dy,key+suffix,suffix?Number(suffix)-1:-1)
      }
-     local('filter',-.586,1.61,-.594,'Inspect return strainer',-14,1)
+     local('filter',-.586,1.61,-.594,'Open return strainer',-14,1)
      local('hx',-.486,1.93,.288,'Open plate heat exchanger')
-     local('control',-.57,1.926,-.343,'Inspect CDU controller',13,-1)
-     local('facility',-.701,2.16,.987,'Inspect facility water connections',0,0)
+     local('plc',-.594,2.122,-.324,'Open control panel',0,-1)
+     local('vfd',-.591,1.666,-.349,'Open VFD for pump P1',0,-4,'1')
+     local('vfd',-.591,1.666,-.176,'Open VFD for pump P2',0,-4,'2')
+     local('facility',-.701,2.16,.72,'Inspect facility water connections',0,0)
      local('pump',-.52,.77,-.277,'Open pump P1',-15,-9,'1')
      local('pump',-.52,.77,.36,'Open pump P2',15,-9,'2')
      add(inside[k],'crope'+k,parts['crope'+k].pin,'Inspect CDU leak rope')
@@ -94,7 +100,7 @@ export function systemMarkers(parts,activate,group){
      add(outer,id,[x,1.82,z+.80*side],'Open IT rack '+row)
      racks[row]=[]
      add(racks[row],'rrope'+row,parts['rrope'+row].pin,'Inspect rack leak rope')
-     for(let j=0;j<4;j++)add(racks[row],'plate'+row,[x-.096,.599+.482*j,z+.784*side],'Open cold plate '+(j+1),0,0,'plate'+row+j,j)
+     for(let j=0;j<4;j++)add(racks[row],'plate'+row,[x-.096,.551+.482*j,z+.784*side],'Open cold plate '+(j+1),0,0,'plate'+row+j,j)
    }else if(id==='buffer'){
      add(outer,id,[x,1.531,z+.414],'Open buffer tank')
    }else if(id==='exp'){
@@ -115,14 +121,16 @@ export function systemMarkers(parts,activate,group){
  }
  // Reserve space for the service valves before laying out the nearby vents.
  outer.sort((a,b)=>Number(!!parts[b.id].pin)-Number(!!parts[a.id].pin))
- function layout(camera,w,h,chosen,unit,box,mobile,isolated){
+ function layout(camera,w,h,chosen,unit,box,mobile,isolated,rackOpen){
    const p=parts[chosen],row=chosen.slice(-2)
-   const openRack=['rack','plate','rrope'].includes(p?.kind)
+   const openRack=rackOpen||['plate','rrope'].includes(p?.kind)
    let list=outer.filter(b=>b.kind!=='shut'&&b.kind!=='rshut')
    if(isolated)list=[]
    else if(unit)list=inside[unit].filter(b=>b.kind!=='crope'||b.id!==chosen)
    else if(openRack)list=racks[row].filter(b=>b.kind!=='rrope'||b.id!==chosen)
-   else if(['branch','shut','rshut','ev'].includes(p?.kind))list=outer.filter(b=>
+   // Let both position flags show when inspecting either shutoff.
+   else if(['shut','rshut'].includes(p?.kind))list=outer.filter(b=>b.id==='ev'+row)
+   else if(['branch','ev'].includes(p?.kind))list=outer.filter(b=>
      ['shut','rshut','ev'].includes(b.kind)&&b.id.endsWith(row)&&(b.id!==chosen||b.kind==='ev'))
    else if(p)list=outer.filter(b=>b.id===chosen||
      (p.kind==='branch'&&b.id==='ev'+row)||(p.kind==='train'&&b.id==='cdu'+chosen.at(-1))||
@@ -132,7 +140,7 @@ export function systemMarkers(parts,activate,group){
    const r=chosen&&!mobile?box.left:w,bottom=chosen&&mobile?box.top:bar.top
    const top=chosen&&mobile?bar.bottom+3:0
    eye.setFromMatrixColumn(camera.matrixWorld,2)
-   const active=chosen&&list.filter(pin=>pin.id===chosen).length===1?chosen:''
+   const active=chosen&&list.some(pin=>pin.id===chosen)?chosen:''
    paint('system',list,camera,w,h,0,r,top,bottom,active,sight(camera,w),unit?eye.x>-.045:openRack?eye.z*Math.sign(p.spot[2])<.01:false)
  }
  return layout
@@ -141,6 +149,7 @@ export function systemMarkers(parts,activate,group){
 // connections against the rendered surface as the camera turns. Flow
 // traces and moving diaphragms should not cause pins to blink.
 const connections={
+ filter:['cap','inlet','outlet'],
  pump:['eye','outlet'],ev:['meter','probe','return'],buffer:['inlet','outlet'],
  air:['inlet','outlet'],exp:['branch'],vent:['inlet'],bypass:['inlet','outlet'],
  drain:['inlet','outlet'],hx:['frame'],plate:['inlet','outlet','base','chip']
@@ -152,6 +161,7 @@ export function sectionMarkers(kind,labels,focus,openDrain,owner){
  })
  function blocked(id,x,y){
    const front=owner(x,y)
+   if(kind==='plc'||kind==='vfd')return !!front&&front!==id
    if(kind==='plate'&&id==='tim')return front!=='tim'
    return id!==front&&connections[kind].includes(front)
  }
@@ -200,6 +210,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    for(const pin of list){
      const node=document.createElement('button')
      node.type='button';node.className='pin'
+     if(scope==='plc')node.classList.add('panel-device')
      node.setAttribute('aria-label',scope==='system'?pin.name:pin.jump?'Open low-point drain':'Inspect '+pin.name)
      if(scope!=='system'&&!pin.jump)node.setAttribute('aria-controls','detail-'+pin.id)
      node.dataset.label=pin.name
@@ -220,12 +231,10 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    screen.copy(pin.p).project(camera)
    fittings.push({pin,x:(1+screen.x)*w/2,y:y0+(1-screen.y)*h/2})
  }
- // Reserve the chosen marker first. A neighbouring plus must not obscure
- // its name during a pan, but the depth tests below still apply.
+ // Give the selected part priority when markers are close together.
  const priority=touch&&active?list.find(pin=>pin.id===active):null
  const corner=back.hidden?null:back.getBoundingClientRect()
  const order=priority?[priority,...list.filter(pin=>pin!==priority)]:list
- let labelRect=null
  for(const pin of order){
    screen.copy(pin.p).project(camera)
    const node=cache.get(pin.key),sx=(1+screen.x)*w/2,sy=y0+(1-screen.y)*h/2
@@ -238,7 +247,6 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
      const dx=ox*d,dy=oy*d,x=sx+dx,y=sy+dy
      if(x<13||x>right-13||y<top+13||y>bottom-13)return 0
      if(corner&&x<corner.right+15&&y<corner.bottom+15)return 0
-     if(labelRect&&x>labelRect.left-13&&x<labelRect.right+13&&y>labelRect.top-13&&y<labelRect.bottom+13)return 0
      if(seen.some(other=>(other.x-x)**2+(other.y-y)**2<(pin.choices&&other.adaptive?29:gap)**2))return 0
      if(blocked&&blocked(pin.id,x,y))return 0
      // Use the outside of the cluster first. A marker next to the
@@ -274,7 +282,6 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
      node.setAttribute('aria-hidden',String(!!skip))
      node.hidden=!!skip
    }
-   // Keep the label attached to the moving valve through its exit fade.
    if(!skip)seen.push({x,y,adaptive:!!pin.choices})
    const tx='translate3d('+x.toFixed(2)+'px,'+y.toFixed(2)+'px,0)'
    if(tx!==node._pos){node.style.transform=tx;node._pos=tx}
@@ -282,20 +289,16 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    if(isActive!==node._active){
      node._active=isActive
      if(scope!=='system'&&!pin.jump)node.setAttribute('aria-pressed',String(isActive))
-     node.classList.toggle('named',isActive)
-     if(scope==='system')node.dataset.label=isActive&&touch?document.getElementById('name').textContent:pin.name
+     node.classList.toggle('current',isActive)
+     if(scope==='system'){
+       const name=pin.exterior?(isActive?'Look inside ':'View ')+pin.name.slice(5):pin.name
+       node.setAttribute('aria-label',name)
+       node.dataset.label=name
+     }
    }
    const side=x<Math.min(135,right/2)?'left':x>right-135?'right':''
    if(node.dataset.side!==side)node.dataset.side=side
    const below=y<top+61||!!(corner&&x<corner.right+130&&y<corner.bottom+57&&top<corner.bottom)
    node.classList.toggle('below',below)
-   if(pin===priority){
-     // Clamp the callout to the usable model area, also in landscape.
-     const width=Math.min(right-16,236,Math.ceil(node.dataset.label.length*7.8+27))
-     const left=Math.max(8,Math.min(right-8-width,x-width/2))
-     node.style.setProperty('--label-x',(left+width/2-x).toFixed(2)+'px')
-     node.style.setProperty('--label-max',Math.min(236,2*Math.min(left+width/2-5,right-left-width/2-5))+'px')
-     labelRect={left,right:left+width,top:y+(below?20:-55),bottom:y+(below?55:-20)}
-   }
  }
 }

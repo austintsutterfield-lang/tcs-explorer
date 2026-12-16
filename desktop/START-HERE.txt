@@ -16,10 +16,12 @@ The downloaded copy is a snapshot. Anyone with the files can open it.
 EXPLORE THE LOOP
 
 Drag to orbit. Scroll to zoom. Shift-drag to pan. Use the Parts button
-to find a component. Click a plus sign to see inside it.
+to find a component. Select + to read its overview. Choose Look inside
+or select + again to open it.
 
 Try opening an IT rack and then one of its cold plates. Choose Heat path
-to separate the layers. Click a CDU to explore its pumps and exchanger.
+to separate the layers. Open a CDU to see the pumps, heat exchanger,
+strainer, control panel and variable frequency drives.
 The left and right arrow keys step through parts. Use Escape to
 leave a cutaway or close details.
 

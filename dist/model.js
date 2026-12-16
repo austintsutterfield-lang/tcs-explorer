@@ -1,5 +1,75 @@
 import * as T from './three.js'
 import {RoundedBoxGeometry} from './rounded.js'
+import {ease} from './travel.js'
+
+const hingeX=-.887,hingeZ=.887
+const rackFace=.82,rackHingeX=.519,rackHingeZ=.096
+
+// A leaf and all its trim share one pivot. Keep the world-space geometry
+// unchanged at rest so the stationary sight-line index remains valid.
+function cabinetDoors(group,parts){
+ const cabinets={}
+ const owner=id=>cabinets[parts[id].unit||id.slice(parts[id].kind==='cdu'?-1:-2)]
+ for(const {id,kind,spot:[x,,z]} of Object.values(parts)){
+  if(kind!=='rack'&&kind!=='cdu')continue
+  const rack=kind==='rack',dir=Math.sign(z)
+  // Mirrored aisles face opposite directions. A rack has a tighter
+  // stop than a CDU so even adjacent swinging leaves clear each other.
+  const pivot=rack
+   ?{x,z:z+dir*(rackFace+rackHingeZ),offsetX:dir*rackHingeX,offsetZ:0,limit:93}
+   :{x:x+hingeX,z,offsetX:0,offsetZ:hingeZ,limit:114}
+  cabinets[id.slice(rack?-2:-1)]={...pivot,panels:[],inside:[],phase:0,goal:0,velocity:0}
+ }
+ for(const mesh of group.children){
+  const {id,layer,side}=mesh.userData
+  if(layer==='interior'||layer==='inside')owner(id).inside.push(mesh)
+  if(side){
+   const c=owner(id),x=c.x+side*c.offsetX,z=c.z+side*c.offsetZ
+   c.panels.push({mesh,side,x,z,dx:mesh.position.x-x,dz:mesh.position.z-z,rest:mesh.rotation.y})
+  }
+ }
+ function pose(c){
+  const angle=c.limit*Math.PI/180*ease(c.phase/.66)
+  const alpha=1-ease((c.phase-.70)/.30)
+  const cos=Math.cos(angle),sin=Math.sin(angle)
+  for(const {mesh,side,x,z,dx,dz,rest} of c.panels){
+   mesh.rotation.y=rest+angle*side
+   mesh.position.x=x+dx*cos+dz*sin*side
+   mesh.position.z=z+dz*cos-dx*sin*side
+   mesh.material.opacity=alpha
+   if(c.phase===1&&c.goal)mesh.visible=false
+  }
+  if(!c.phase&&!c.goal)for(const mesh of c.inside)mesh.visible=false
+ }
+ const states=Object.values(cabinets)
+ return {
+  moving:false,
+  shown(id){const c=owner(id);return !c.goal||c.phase<1},
+  inside(id){const c=owner(id);return !!c.goal||c.phase>0},
+  set(unit,instant){
+   for(const [key,c] of Object.entries(cabinets)){
+    c.goal=Number(key===unit)
+    if(instant){c.phase=c.goal;c.velocity=0;pose(c)}
+    else if(c.phase===c.goal)c.velocity=0
+   }
+   this.moving=states.some(c=>c.phase!==c.goal)
+  },
+  tick(dt){
+   if(!this.moving)return false
+   this.moving=false
+   for(const c of states){
+    if(c.phase===c.goal)continue
+    // Ease the change of direction if Back interrupts a moving door.
+    c.velocity+=((c.goal?1:-1.36)-c.velocity)*(1-Math.exp(-dt*24))
+    c.phase=Math.min(1,Math.max(0,c.phase+c.velocity*dt))
+    if(c.phase===c.goal)c.velocity=0
+    else this.moving=true
+    pose(c)
+   }
+   return true
+  }
+ }
+}
 
 // Metres, schematic proportions. +Y is up, +Z is the near row.
 // All runs follow flow order. Each mesh has an equipment ID for picking.
@@ -9,13 +79,13 @@ const group=new T.Group(), feet=group.userData.feet=[], routes=[],parts={},batch
 const V=(...p)=>new T.Vector3(...p),Y=V(0,1,0),Z=V(0,0,1),X=V(1,0,0)
 const blue=supply,ink=0x293c49,black=0x182833,coal=0x405565,graph=0x506574,steel=0xa4b6bf,bright=0xd4dfe4,white=0xe6ebed,silver=0xbbc9cf,gold=0xbe9148,orange=0xdd903c,seal=0x314855,brass=0x9d753d,light=0x6ccbc1
 const yellow=0xffc632,connector=0x283844
-let id,layer=''
+let id,layer='',leafSide=0
 function part(key,tag,name,spot,span,yaw=-.50,el=.43,kind=key){
  id=key;parts[key]={id,tag,name,spot,span,yaw,el,kind}
 }
 function geom(g,pos,c,q=null,scale=null){
- const key=[id,layer,c].join('/')
- if(!batches.has(key))batches.set(key,{id,layer,c,positions:[],normals:[],indices:[]})
+ const key=[id,layer,c,leafSide].join('/')
+ if(!batches.has(key))batches.set(key,{id,layer,c,side:leafSide,positions:[],normals:[],indices:[]})
  const b=batches.get(key),off=b.positions.length/3
  const p=g.attributes.position,n=g.attributes.normal,t=V(),u=V()
  for(let i=0;i<p.count;i++){
@@ -27,8 +97,9 @@ function geom(g,pos,c,q=null,scale=null){
  if(g.index){for(let i=0;i<g.index.count;i++)b.indices.push(off+g.index.getX(i))}
  else for(let i=0;i<p.count;i++)b.indices.push(off+i)
 }
-function wrap(m,key=id,l=layer){
+function wrap(m,key=id,l=layer,side=leafSide){
  m.userData={id:key,layer:l,original:m.material.color.clone()};m.castShadow=true;m.receiveShadow=true
+ if(side)m.userData.side=side
  group.add(m)
 }
 const cube=new T.BoxGeometry(),cylCache={}
@@ -64,7 +135,8 @@ function pipe(pts,r,c,move=true,bend=r*1.85,mode='normal'){
  const p=pts.map(a=>V(...a)),path=[p[0]]
  for(let i=1;i<p.length-1;i++){
   const corner=p[i],u=p[i-1].clone().sub(corner),v=p[i+1].clone().sub(corner)
-  const R=Math.min(bend,u.length()*.48,v.length()*.48)
+  // Only an interior leg must accommodate two adjacent elbow tangents.
+  const R=Math.min(bend,u.length()*(i===1?.96:.48),v.length()*(i===p.length-2?.96:.48))
   u.normalize();v.normalize()
   if(Math.abs(u.dot(v))>.001){path.push(corner);continue}
   const center=corner.clone().addScaledVector(u,R).addScaledVector(v,R)
@@ -140,11 +212,15 @@ function drain(key,tag,x,y,z){
 }
 const rackXs=[.62,1.82,3.02,4.22]
 const yS=4.60,yR=5.28,zS=-.42,zR=.42
-const AS=-.747,dropX=-1.60,BT=-2.81,stationZ=zR,rx=-5.16,endZ=2.39
+const AS=-.747,dropX=-1.60,BT=-2.81,stationZ=zR,endZ=2.39
+const cduX=-5.61,sx=cduX-.37,rx=cduX+.45,roof=2.77,rackRoof=2.48
+const headerR=.146,riserR=.119,cduR=.060,rackR=.064,manifoldR=.043
+const trainZ=[1.82,-1.82]
 // The far-end crossover is shut at design demand.
 part('supply','TCS-S','Supply header',[-.23,yS,zS],12.43,-.22,1.055)
-pipe([[-5.98,yS,zS],[5.54,yS,zS]],.146,blue,true,.24,'supply')
-for(const x of [-5.62,-3.04,-.02,2.47,5.03])coupling(V(x,yS,zS),X,.146,x<0||x>5)
+// Drop the rack main between the two collectors, clear of the return.
+pipe([[sx,yR,zS],[cduX,yR,zS],[cduX,yS,zS],[5.54,yS,zS]],headerR,blue,true,.216,'supply')
+for(const x of [-4.76,-3.04,-.02,2.47,5.03])coupling(V(x,yS,zS),X,headerR,x<0||x>5)
 // The combined rack flow enters the separator on the straight high return.
 // Only the far end of the rack header becomes stagnant with the bypass closed.
 part('return','TCS-R','Rack return header',[1.88,3.81,zR],8.98,-.30,.279)
@@ -172,22 +248,47 @@ parts['vent-s'].header='supply'
 parts['vent-r'].header='return'
 parts['vent-s'].yaw=2.68
 // Two pumps / heat exchangers packaged in separate cabinets, on common headers.
-for(const [i,z] of [1.82,-1.82].entries()){
- const x=-5.61,k=i?'B':'A',s=i?-1:1
+for(const [i,z] of trainZ.entries()){
+ const x=cduX,k=i?'B':'A',s=i?-1:1
  part('cdu'+k,'CDU-'+k,'Coolant distribution unit',[x,1.53,z],4.95,-.96,.34,'cdu')
  feet.push([x,z,1.72,1.89])
  box(x,.126,z,1.68,.22,1.83,ink,.042)
- layer='enclosure'
- box(x,1.395,z,1.73,2.42,1.895,steel,.048)
- layer=''
+ // The cabinet is hollow. Its side panels, door stops and hinge pins stay
+ // in place while the two front service doors swing clear.
+ box(x+.847,1.395,z,.036,2.42,1.876,steel,.017)
  box(x,2.645,z,1.765,.11,1.94,bright,.036)
  for(const h of [.225,2.548])box(x,h,z,1.766,.075,1.918,graph,.012)
- layer='enclosure'
- for(const off of [-.444,.444]){
+ for(const h of [.275,2.500])box(x-.827,h,z,.041,.034,1.796,steel,.005)
+ for(const side of [-1,1]){
+  box(x-.833,1.39,z+side*.903,.052,2.234,.089,steel,.013)
+  for(const h of [.462,1.39,2.318]){
+   box(x-.864,h,z+side*.908,.039,.119,.067,graph,.005)
+   drum(x+hingeX,h,z+side*hingeZ,.018,.138,ink,12)
+   for(const tip of [-1,1])drum(x+hingeX,h+tip*.060,z+side*hingeZ,.020,.016,silver,12)
+  }
+ }
+ layer='leaf'
+ for(const side of [-1,1]){
+  leafSide=side
+  const off=side*.444
   box(x-.869,1.39,z+off,.047,2.203,.865,white,.018)
   box(x-.901,1.31,z+off*.23,.075,.315,.046,ink,.012)
-  for(let j=0;j<7;j++)box(x-.895,.46+j*.049,z+off,.008,.024,.657,coal)
+  // Folded liner, latch and the back of the louver panel seen on opening.
+  box(x-.841,1.39,z+off,.016,2.12,.795,silver,.008)
+  for(const d of [-1,1])box(x-.827,1.39,z+off+d*.38,.021,2.091,.019,steel,.003)
+  box(x-.82,1.31,z+off*.23,.035,.178,.052,graph,.006)
+  box(x-.82,.608,z+off,.037,.368,.71,graph,.009)
+  for(let j=0;j<7;j++){
+   box(x-.895,.46+j*.049,z+off,.008,.024,.657,coal)
+   box(x-.80,.46+j*.049,z+off,.006,.021,.657,steel)
+  }
  }
+ leafSide=-1
+ box(x-.842,1.39,z,.009,2.195,.05,seal)
+ plate(x-.9,2.22,z-.444,.64,.166,'CDU-'+k,'#283b46','#ffffff',-Math.PI/2)
+ leafSide=1
+ box(x-.802,1.975,z+.445,.066,.345,.486,coal,.015)
+ for(let j=0;j<6;j++)box(x-.766,1.901+j*.028,z+.445,.006,.012,.362,ink)
  box(x-.901,1.975,z+.445,.08,.408,.59,ink,.02)
  decal(x-.944,1.975,z+.445,.517,.332,(a,W,H)=>{
   a.fillStyle='#123242';a.fillRect(0,0,W,H)
@@ -199,28 +300,32 @@ for(const [i,z] of [1.82,-1.82].entries()){
  },-Math.PI/2)
  collar(V(x-.938,1.485,z+.56),X,.08,.08,0xf6b918)
  collar(V(x-.996,1.485,z+.56),X,.056,.067,0xd73428)
- plate(x-.9,2.22,z-.444,.64,.166,'CDU-'+k,'#283b46','#ffffff',-Math.PI/2)
+ leafSide=0
+ layer=''
  for(const dir of [1,-1]){
-   box(x,1.38,z+dir*.95,1.622,2.196,.028,white,.012)
+   box(x,1.38,z+dir*.95,1.696,2.274,.028,white,.012)
    box(x,1.31,z+dir*.973,1.28,1.736,.026,graph,.012)
    for(let j=0;j<24;j++)box(x,.502+j*.0695,z+dir*.998,1.235,.041,.067,steel)
    plate(x,2.34,z+dir*.968,.68,.151,'CDU-'+k,'#33454f','#ffffff',dir===1?0:Math.PI)
  }
- layer=''
- for(const [px,c] of [[-5.98,blue],[-5.16,hot]]){
-   drum(px,2.723,z,.221,.09,graph);drum(px,2.787,z,.168,.087,c);coupling(V(px,2.88,z),Y,.117,true)
+ for(const [px,c] of [[sx,blue],[rx,hot]]){
+   // Both sides terminate at the same roof nozzle, with a tapered transition.
+   cylinder(V(px,2.45,z),V(px,roof,z),cduR,steel,24,riserR)
+   drum(px,2.723,z,.221,.09,graph);drum(px,2.787,z,.168,.087,c)
+   coupling(V(px,2.88,z),Y,riserR,true)
  }
  part('train'+k,'TRAIN '+k,'CDU train '+k,[-5.45,3.89,z],4.58,i?-2.71:-.45,.36,'train')
+ for(const [px,c] of [[rx,hot],[sx,blue]]){
+   layer=c===blue?'feed':'inlet'
+   const vertical=[[px,roof,z],[px,yR,z]]
+   pipe(c===blue?vertical:vertical.reverse(),riserR,c)
+   for(const h of [3.51,4.89])coupling(V(px,h,z),Y,riserR,true)
+   drum(px,yR-.154,z,.133,.107,c)
+ }
  layer='feed'
- pipe([[-5.98,2.77,z],[-5.98,yS,z],[-5.98,yS,zS]],.119,blue)
- layer=''
- pipe([[rx,yR,z],[rx,2.76,z]],.119,hot)
- for(const h of [3.43,4.89])coupling(V(rx,h,z),Y,.119,true)
- layer='feed'
- coupling(V(-5.98,3.51,z),Y,.119,true)
- collar(V(-5.98,3.21,z),Y,.149,.128,graph)
- collar(V(-5.98,3.21,z+.17),Z,.042,.224,steel)
- box(-5.98,3.21,z+.287,.33,.14,.098,coal,.018)
+ collar(V(sx,3.21,z),Y,.149,.128,graph)
+ collar(V(sx,3.21,z+.17),Z,.042,.224,steel)
+ box(sx,3.21,z+.287,.33,.14,.098,coal,.018)
  layer=''
  cduInterior(x,z,k)
 }
@@ -228,16 +333,30 @@ for(const [i,z] of [1.82,-1.82].entries()){
 // riser feeds the two vertical drops from one high, transverse header.
 part('cdureturn','CDU-R','CDU return header',[-4.52,4.05,.31],6.29,-.97,.384)
 pipe([[BT,2.567,stationZ],[BT,yR,stationZ],[rx,yR,stationZ]],.146,hot,true,.28)
-for(const z of [1.82,-1.82])pipe([[rx,yR,stationZ],[rx,yR,z]],.146,hot)
-pipe([[rx,yR,-1.82],[rx,yR,-2.15]],.146,hot,false)
-pipe([[rx,yR,1.82],[rx,yR,endZ]],.146,hot,false)
-collar(V(rx,yR,-2.15),Z,.154,.066,graph)
-for(const z of [-1.26,.873,2.198])coupling(V(rx,yR,z),Z,.146,true)
+// Matched transverse manifolds. Only the return extends to the expansion tank.
+function collector(px,junction,c){
+ for(const z of trainZ){
+   const leg=[[px,yR,junction],[px,yR,z]]
+   pipe(c===blue?leg.reverse():leg,headerR,c)
+   collar(V(px,yR,z),Z,.157,.268,c)
+   pipe([[px,yR,z],[px,yR,z<0?-2.15:endZ]],headerR,c,false)
+ }
+ collar(V(px,yR,junction),Z,.157,.321,c)
+ collar(V(px,yR,-2.15),Z,.162,.066,graph)
+ for(const z of [-1.26,.973,2.198])coupling(V(px,yR,z),Z,headerR,true)
+}
+collector(rx,stationZ,hot)
 for(const h of [2.865,4.762])coupling(V(BT,h,stationZ),Y,.146,true)
 coupling(V(-3.61,yR,stationZ),X,.146)
 vent('vent-c','AV-04',rx,yR+.109,-2.02)
 parts['vent-c'].header='cdureturn'
 parts['vent-c'].yaw=-2.30
+part('cdusupply','CDU-S','CDU supply header',[sx,4.05,-.04],6.29,-1.04,.384)
+collector(sx,zS,blue)
+collar(V(sx,yR,endZ),Z,.162,.066,graph)
+vent('vent-cs','AV-05',sx,yR+.109,-2.02)
+parts['vent-cs'].header='cdusupply'
+parts['vent-cs'].yaw=-2.30
 part('buffer','BT-01','Buffer tank',[BT,1.42,stationZ],4.38,.44,.242)
 {
  const x=BT,z=stationZ
@@ -275,7 +394,7 @@ part('air','AS-01','Air separator',[AS,yR+.079,zR],2.87,-.252,.185)
  }
  plate(x,y+.01,z+.339,.337,.105,'AS-01')
  drum(x,y+.602,z,.091,.13,steel)
- drum(x,y-.563,z,.067,.09,gold)
+ drum(x,y-.587,z,.067,.146,gold)
 }
 vent('vent-a','AV-03',AS,yR+.639,zR)
 drain('drain-a','DV-02',AS,yR-.630,zR)
@@ -283,16 +402,20 @@ part('exp','ET-01','Expansion tank',[-4.22,1.11,3.76],3.85,-.355,.25)
 {
  const x=-3.52,z=3.76,tank=0x346889
  feet.push([x,z,.913,.913])
- drum(x,.189,z,.367,.354,graph,32);drum(x,.056,z,.402,.09,steel,32)
+ for(const i of [-1,1])for(const j of [-1,1]){
+   drum(x+i*.218,.196,z+j*.218,.05,.364,graph,14)
+   drum(x+i*.218,.037,z+j*.218,.078,.048,steel,14)
+ }
  drum(x,.953,z,.462,.928,tank,44)
  for(const i of [-1,1])ball(x,.953+i*.464,z,.462,.30,.462,tank,36)
  drum(x,.953,z,.481,.059,ink,44);drum(x,.953,z,.491,.035,steel,44)
  drum(x,1.72,z,.052,.112,brass);drum(x,1.784,z,.052,.057,ink)
  plate(x,1.201,z+.469,.407,.116,'ET-01')
  // End connection beyond the last flowing takeoff. No pumped through-flow.
- cylinder(V(rx,yR,endZ-.02),V(rx,yR,endZ+.173),.146,steel,24,.056)
- pipe([[rx,yR,endZ+.15],[rx,yR,z],[rx,.304,z],[x,.304,z]],.056,steel,false,.144)
- for(const h of [.668,3.395,4.992])coupling(V(rx,h,z),Y,.061)
+ cylinder(V(rx,yR,endZ-.02),V(rx,yR,endZ+.22),.146,steel,24,.056)
+ pipe([[rx,yR,endZ+.22],[rx,yR,z],[rx,.127,z],[x,.127,z],[x,.269,z]],.056,steel,false,.119)
+ drum(x,.199,z,.077,.088,brass,16)
+ for(const h of [.668,3.395,4.992])coupling(V(rx,h,z),Y,.056)
  drum(rx,1.075,z,.083,.129,gold,8)
  collar(V(rx,1.08,z+.086),Z,.038,.18,steel)
  instrument(rx,1.08,z+.188,.117)
@@ -315,9 +438,7 @@ function rackShutoff(key,x,z,dir,returning){
  collar(V(x,y,face+.003*dir),Z,.071,.016,black,20)
  // A position flag follows the bore, vertical for open and across for shut.
  layer='aligned'
- box(x,y,face+.016*dir,.024,.104,.012,0xbcf9eb,.004)
- layer='across'
- box(x,y,face+.016*dir,.106,.03,.012,0xff5947,.004)
+ box(x,y,face+.016*dir,.031,.112,.014,0x96f6d7,.005)
  layer=''
 }
 // Flexible sensing cable mounted in the collection tray. Dark bands are
@@ -375,15 +496,19 @@ function cduSensor(x,z,k){
 }
 
 for(let i=0;i<8;i++){
- const dir=i<4?1:-1,x=rackXs[i%4],z=dir*1.98,front=z+.82*dir,
+ const dir=i<4?1:-1,x=rackXs[i%4],z=dir*1.98,front=z+rackFace*dir,
    key=(dir===1?'A':'B')+((i%4)+1),left=x-.266,right=x+.266,rot=dir===1?0:Math.PI,yaw=dir===1?-.34:2.81
  part('branch'+key,'BR-'+key,'Rack valve train',[x,3.396,z+.111*dir],2.25,dir>0?-.24:Math.PI-.24,.205,'branch')
- pipe([[left,yS,zS],[left,yS,z],[left,2.48,z]],.064,blue,true,.172,'rack')
- pipe([[right,2.48,z],[right,yR,z],[right,yR,zR]],.064,hot,true,.153,'rack')
+ pipe([[left,yS,zS],[left,yS,z],[left,rackRoof,z]],rackR,blue,true,.172,'rack')
+ pipe([[right,rackRoof,z],[right,yR,z],[right,yR,zR]],rackR,hot,true,.172,'rack')
  for(const [px,h,c] of [[left,yS,blue],[right,yR,hot]]){
+   // Branch neck and reducer at the rack roof are part of the fixed pipework.
+   const main=c===blue?zS:zR
+   collar(V(px,h,main+dir*.156),Z,.077,.093,c)
+   cylinder(V(px,2.39,z),V(px,rackRoof,z),manifoldR,steel,18,rackR)
    drum(px,2.512,z,.112,.083,graph,12)
    drum(px,2.582,z,.089,.072,steel,12)
-   coupling(V(px,h,z-dir*.354),Z,.065)
+   coupling(V(px,h,z-dir*.354),Z,rackR)
  }
  rackShutoff(key,left,z,dir,false)
  rackShutoff(key,right,z,dir,true)
@@ -399,7 +524,8 @@ for(let i=0;i<8;i++){
  part('rack'+key,'IT-'+key,'IT rack '+key,[x,1.40,z],3.84,yaw,.238,'rack')
  feet.push([x,z,1.14,1.62])
  box(x,.118,z,1.104,.179,1.527,black,.019)
- box(x,1.303,z-.10*dir,1.134,2.296,1.414,ink,.021)
+ box(x,1.197,z-.10*dir,1.134,2.084,1.414,ink,.021)
+ box(x,2.318,z-.784*dir,1.056,.18,.044,ink)
  for(const j of [-1,1]){
    box(x+j*.542,1.295,z,.053,2.382,1.647,coal,.012)
    box(x+j*.525,1.307,front,.058,2.258,.07,graph,.013)
@@ -409,31 +535,57 @@ for(let i=0;i<8;i++){
  box(x,2.452,z,1.159,.112,1.676,coal,.019)
  box(x,2.517,z-.436*dir,.817,.015,.384,black)
  for(let j=0;j<6;j++)box(x,2.53,z-(.285+.059*j)*dir,.796,.008,.016,graph)
- box(x,1.29,front-.194*dir,1.028,2.243,.038,black)
+ box(x,1.204,front-.194*dir,1.028,2.07,.038,black)
  box(x,1.29,z-dir*.812,.961,2.023,.02,black)
  for(let j=0;j<14;j++)box(x,.327+j*.147,z-dir*.825,.863,.067,.033,coal)
- for(const d of [-1,1])box(x+.351*d,1.36,z-dir*.856,.051,1.901,.054,d===-1?blue:hot)
- box(x,2.338,front,1.017,.122,.077,black)
- plate(x,2.338,front+.041*dir,.416,.093,'IT-'+key,'#19242d','#f7f9fa',rot)
- layer='door'
- for(let j=0;j<10;j++){
-   const h=.311+j*.203
-   box(x,h,front-.058*dir,.977,.183,.135,0x475966,.009)
-   box(x,h,front+.014*dir,.807,.142,.024,0x1b2b36)
-   for(let k=-1;k<2;k++)box(x,h+k*.039,front+.03*dir,.707,.013,.01,0x384f60)
-   for(const k of [-1,1])box(x+.445*k,h,front+.034*dir,.036,.129,.046,steel,.004)
-   box(x-.353*dir,h+.029,front+.039*dir,.043,.022,.012,j%4?light:0x619edc)
-   box(x-.353*dir,h-.024,front+.039*dir,.043,.017,.012,0x79838c)
+ for(const d of [-1,1])box(x+.351*d,1.36,z-dir*.856,.051,1.901,.054,graph)
+ box(x,2.338,front+.02*dir,1.017,.122,.077,black)
+ plate(x,2.338,front+.061*dir,.416,.093,'IT-'+key,'#19242d','#f7f9fa',rot)
+ // The doors stand outside the manifolds, hose bends and leak tray.
+ // Fixed hinge knuckles stay on the rack when the two leaves fade.
+ const face=front+rackHingeZ*dir
+ box(x,2.274,front+.048*dir,1.017,.029,.059,ink,.004)
+ for(const side of [-1,1]){
+   const s=side*dir,pin=x+s*rackHingeX
+   box(pin,1.243,front+.049*dir,.04,2.045,.044,ink,.004)
+   for(const h of [.343,1.238,2.129]){
+     box(pin+.008*s,h,front+.067*dir,.041,.104,.065,coal,.005)
+     drum(pin,h,face,.014,.137,ink,12)
+     for(const tip of [-1,1])drum(pin,h+tip*.061,face,.015,.012,steel,12)
+   }
+   layer='door';leafSide=side
+   const panel=(u,h,d,w,t,b,c,r=0)=>box(x+s*u,h,face+dir*d,w,t,b,c,r)
+   panel(.255,1.238,0,.505,2.058,.028,coal,.009)
+   panel(.255,1.238,-.015,.463,2.011,.008,ink,.004)
+   for(const u of [.036,.474])panel(u,1.238,-.021,.019,1.997,.014,graph)
+   for(const h of [.735,1.741]){
+     panel(.278,h,.015,.389,.96,.006,black)
+     for(let j=-7;j<=7;j++){
+       panel(.278,h+j*.063,.02,.373,.028,.007,0x384f60)
+       panel(.278,h+j*.063,-.02,.393,.026,.005,0x314652)
+     }
+   }
+   // Recessed lock, vertical pull and a short status strip.
+   panel(.046,1.238,.016,.058,.353,.008,black,.004)
+   panel(.046,1.259,.026,.023,.218,.018,steel,.005)
+   collar(V(x+s*.046,1.115,face+.024*dir),Z,.014,.01,graph,12)
+   if(side<0){
+     panel(.046,2.153,.016,.04,.095,.008,black)
+     panel(.046,2.176,.021,.024,.016,.005,light)
+     panel(.046,2.135,.021,.024,.016,.005,steel)
+   }
+   layer='';leafSide=0
  }
  layer='inside'
  part('plate'+key,'CP-'+key,'Cold plates',[x,1.278,front],2.93,dir>0?-.16:Math.PI-.16,.126,'plate')
  const f=front-.07*dir
  for(const [off,c] of [[-.409,blue],[.409,hot]]){
-   const manifold=[[x+off,2.244,f],[x+off,off<0?.464:.594,f]]
-   pipe(off<0?manifold:manifold.reverse(),.043,c,true,.06,'rack')
-   drum(x+off,.25,f,.049,.039,steel,12)
-   pipe([manifold[off<0?1:0],[x+off,.25,f]],.043,c,false)
-   pipe([[x+off,2.228,f],[x+off,2.31,f],[x+off,2.31,z],[x+Math.sign(off)*.266,2.31,z],[x+Math.sign(off)*.266,2.46,z]],.038,c,false,.06)
+   const port=off<0?left:right,bottom=[x+off,off<0?.464:.594,f]
+   const path=[[port,rackRoof,z],[port,2.311,z],[x+off,2.311,z],[x+off,2.311,f],bottom]
+   pipe(off<0?path:path.reverse(),manifoldR,c,true,.066,'rack')
+   pipe([bottom,[x+off,.25,f]],manifoldR,c,false)
+   drum(x+off,.25,f,.05,.04,steel,16)
+   drum(x+off,2.185,f,.05,.039,steel,16)
  }
  for(let j=0;j<4;j++){
    const h=.529+j*.482
@@ -441,6 +593,10 @@ for(let i=0;i<8;i++){
    box(x,h,f-.05*dir,.326,.304,.06,steel,.012)
    box(x,h,f,.261,.229,.069,0xc88147,.012)
    for(const s of [-1,1]){
+     const portY=h+s*.065
+     drum(x+s*.409,portY,f,.047,.067,s<0?blue:hot,14)
+     collar(V(x+s*.409,portY,f+.037*dir),Z,.032,.028,steel,12)
+     collar(V(x+s*.069,portY,f+.035*dir),Z,.031,.028,steel,12)
      for(const v of [-1,1])collar(V(x+s*.105,h+v*.092,f+.041*dir),Z,.016,.02,bright,8)
      for(let k=0;k<3;k++)box(x+s*(.203+k*.047),h,f-.061*dir,.034,.278,.048,black)
    }
@@ -477,17 +633,24 @@ function cduInterior(x,z,k){
  shell(.07,2.487,0,1.561,.044,1.713,steel)
  label(-.89,2.547,.0,.297,.068,'CDU-'+k,'#24313c')
  piece('filter','STR','Return strainer',-.354,1.742,-.644,1.58,-1.635,.16)
- hose([[.45,2.738,0],[.45,2.345,0],[.45,2.345,-.667],[-.385,2.345,-.667],[-.385,.41,-.667],[-.385,.41,-.277]],.062,hot,.114)
- for(const h of [1.447,2.02])coupling(loc(-.385,h,-.667),Y,.061)
+ // The top runs clear the compression frame and sit under the roof plate.
+ const overhead=2.401,suction=.41,discharge=1.076,split=-.277,join=.044,last=.36
+ hose([[rx-x,roof,0],[rx-x,overhead,0],[rx-x,overhead,-.667],[-.385,overhead,-.667],[-.385,suction,-.667],[-.385,suction,split]],cduR,hot,.114)
+ for(const h of [1.447,2.02])coupling(loc(-.385,h,-.667),Y,cduR)
  drum(x-.385,1.736,z-.667,.087,.429,steel,16)
  cylinder(loc(-.385,1.84,-.667),loc(-.659,1.545,-.554),.089,graph,16)
  cylinder(loc(-.625,1.581,-.568),loc(-.686,1.516,-.544),.105,gold,12)
  cylinder(loc(-.686,1.516,-.544),loc(-.72,1.48,-.532),.058,steel,6)
  for(let i=0;i<4;i++)drum(x-.385,1.88+i*.024,z-.667,.091,.011,graph,16)
  piece('pump','P','Circulation pumps',-.26,.75,.054,2.13,-1.30,.175)
- hose([[-.385,.41,-.277],[-.385,.41,.36]],.055,hot)
- hose([[-.385,1.076,.044],[-.724,1.076,.044],[-.724,1.372,.044],[-.446,1.372,.044]],.052,hot)
- for(const u of [-.277,.36]){
+ // The far end of the common suction turns up into P2. The only tee is at P1.
+ const elbowTop=suction+.088
+ hose([[-.385,suction,split],[-.385,suction,last],[-.385,elbowTop,last]],cduR,hot,.081)
+ hose([[-.385,discharge,join],[-.724,discharge,join],[-.724,1.372,join],[-.446,1.372,join]],cduR,hot,.103)
+ collar(loc(-.385,suction,split),Z,.067,.134,hot)
+ collar(loc(-.385,discharge,join),Z,.061,.137,hot)
+ axial(-.433,discharge,join,.065,.098,hot)
+ for(const u of [split,last]){
    const h=.728
    shell(.222,.352,u,.687,.116,.427,graph,.016)
    shell(.175,.462,u,.441,.114,.237,steel,.017)
@@ -508,9 +671,10 @@ function cduInterior(x,z,k){
     axial(-.49,h+Math.sin(a)*.197,u+Math.cos(a)*.197,.016,.035,coal,6)
    }
    label(-.585,h,u,.146,.067,u<0?'P1':'P2','#293c49')
-   hose([[-.385,.41,u],[-.385,.548,u]],.049,hot)
-   hose([[-.385,.893,u],[-.385,1.076,u],[-.385,1.076,.044]],.048,hot)
-   for(const y of [.504,.974])drum(x-.385,y,z+u,.074,.043,steel,12)
+   hose([[-.385,u===last?elbowTop:suction,u],[-.385,.548,u]],.049,hot)
+   hose([[-.385,.893,u],[-.385,discharge,u],[-.385,discharge,join]],.049,hot)
+   if(u===split)cylinder(loc(-.385,suction+.03,u),loc(-.385,suction+.084,u),.062,hot,18,.049)
+   for(const y of [.504,.964])drum(x-.385,y,z+u,.072,.038,steel,16)
  }
  piece('hx','HX','Plate heat exchanger',-.10,1.782,.289,2.10,-1.183,.263)
  // Front and rear compression frames, plate pack, tie rods, and four nozzles.
@@ -528,29 +692,79 @@ function cduInterior(x,z,k){
  }
  label(-.486,1.781,.288,.316,.099,'HX-'+k,'#182e3e')
  for(let i=0;i<3;i++)shell(-.485,1.661-i*.022,.288,.008,.009,.211-i*.032,steel)
- hose([[-.465,2.16,.044],[-.723,2.16,.044],[-.723,2.377,.044],[-.37,2.377,.044],[-.37,2.377,0],[-.37,2.734,0]],.060,blue,.074)
+ hose([[-.465,2.16,join],[-.723,2.16,join],[-.723,overhead,join],[sx-x,overhead,0],[sx-x,roof,0]],cduR,blue,.103)
  piece('facility','FWS','Facility water connections',-.666,1.769,.681,1.85,-1.325,.164)
  const teal=0x168e86,plum=0x8c649a
  for(const [h,c] of [[1.372,plum],[2.16,teal]]){
    const p=[[-.476,h,.536],[-.701,h,.536],[-.701,h,1.037]]
    hose(h>1.5?p.reverse():p,.049,c,.089)
-   coupling(loc(-.701,h,.81),Z,.052)
-   collar(loc(-.701,h,.962),Z,.084,.104,steel)
-   collar(loc(-.701,h,1.032),Z,.055,.044,c)
+   coupling(loc(-.701,h,.81),Z,.049)
+   // Terminate the two independent facility ports at the outside of the case.
+   layer=''
+   collar(loc(-.701,h,.962),Z,.085,.104,steel)
+   collar(loc(-.701,h,1.02),Z,.076,.031,graph)
+   collar(loc(-.701,h,1.041),Z,.057,.028,c)
+   layer='interior'
    label(-.766,h+(h<1.5?.101:-.101),.709,.201,.061,h>1.5?'FWS':'FWR',h>1.5?'#126e6b':'#71476e')
  }
- piece('control','CTRL','CDU controller',-.49,1.96,-.348,1.31,-1.71,.207)
- shell(-.19,1.944,-.339,.589,.549,.363,graph,.02)
- shell(-.5,1.944,-.339,.068,.543,.346,bright,.017)
- shell(-.549,2.016,-.339,.04,.212,.263,ink,.011)
- shell(-.574,2.016,-.339,.016,.153,.212,0x124663)
- for(let i=0;i<3;i++)shell(-.584,2.057-i*.044,-.416+.023*i,.007,.014,.041+i*.043,i===0?light:i===1?0x56b3ea:orange)
- for(let i=0;i<3;i++)axial(-.55,1.813,-.427+.087*i,.023,.04,i===0?0x309980:coal,10)
- label(-.538,2.169,-.339,.212,.061,'CTRL','#24343e')
- for(const i of [-1,0,1]){
-  const u=-.339+.062*i
-  drum(x-.334,1.64,z+u,.023,.079,ink,10)
-  pipe([[x-.334,1.64,z+u],[x-.334,1.27,z+u],[x+.708,1.27,z+u],[x+.708,.863,z+u]],.013,coal,false,.064)
+ // The control assembly is above the two motor drives. Each drive has
+ // its own power lead to the terminal box of the corresponding motor.
+ id='cdu'+k
+ shell(-.208,1.843,-.305,.037,.921,.439,steel,.009)
+ for(const h of [1.409,2.272])shell(.27,h,-.305,.924,.031,.326,graph)
+ // A closed enclosure with pilot lamps and a quarter-turn latch.
+ // Only the control panel view exposes the devices on the rails.
+ piece('plc','CP','Control panel',-.464,2.137,-.324,.916,-1.741,.125)
+ shell(-.397,2.144,-.324,.333,.365,.461,steel,.012)
+ shell(-.562,2.144,-.324,.022,.359,.456,ink,.006)
+ shell(-.58,2.144,-.324,.027,.351,.447,white,.008)
+ shell(-.595,2.24,-.324,.009,.108,.394,ink,.006)
+ label(-.602,2.241,-.356,.299,.078,'CONTROL','#293c49')
+ for(const [i,c] of [light,0x27756f,0x733e38].entries()){
+   const u=-.471+i*.055
+   axial(-.601,2.035,u,.020,.018,ink,12)
+   axial(-.613,2.035,u,.013,.012,c,12)
+ }
+ for(const h of [2.029,2.256])drum(x-.577,h,z-.549,.014,.061,graph,10)
+ axial(-.598,2.12,-.142,.023,.019,graph,16)
+ shell(-.616,2.103,-.142,.021,.061,.016,ink,.004)
+ for(const u of [-.298,-.202]){
+   drum(x-.345,2.338,z+u,.021,.033,coal,10)
+   pipe([[x-.345,2.35,z+u],[x-.345,2.391,z+u],[x-.124,2.391,z+u],[x-.124,2.314,z+u],[x+.797,2.314,z+u]],.013,black,false,.027)
+ }
+ pipe([[x-.43,2.001,z-.201],[x-.43,1.935,z-.201],[x-.43,1.935,z-.349],[x-.43,1.851,z-.349]],.009,teal,false,.018)
+ pipe([[x-.43,2.001,z-.166],[x-.43,1.851,z-.166]],.009,teal,false)
+ piece('vfd','VFD','Pump drives (VFDs)',-.478,1.661,-.262,1.025,-1.804,.124)
+ for(const [i,u] of [-.349,-.176].entries()){
+   shell(-.327,1.654,u,.207,.425,.141,graph,.007)
+   for(let j=-3;j<=3;j++)shell(-.317,1.654,u+.021*j,.155,.462,.01,steel,.002)
+   shell(-.491,1.656,u,.153,.430,.157,bright,.011)
+   shell(-.569,1.66,u,.024,.41,.141,white,.005)
+   shell(-.584,1.72,u,.015,.185,.123,ink,.007)
+   label(-.593,1.779,u,.105,.045,'VFD '+(i+1),'#12505a')
+   shell(-.594,1.729,u,.009,.038,.091,0x123141)
+   for(let j=0;j<6;j++)shell(-.6,1.725,u-.034+j*.013,.005,.013,.008,j<4?light:coal)
+   for(const s of [-1,1])axial(-.593,1.656,u+s*.031,.013,.013,s<0?teal:orange,14)
+   for(let j=0;j<7;j++)shell(-.583,1.597-.017*j,u,.006,.008,.105,graph)
+   // Individual jacketed three-phase leads. Amber identifies the line side,
+   // blue the motor side. Green signal wiring above is electrically separate.
+   const line=u-.036,motor=u+.036,feedZ=-.501+i*.046,feedX=i?-.349:-.437,turn=1.295+i*.034
+   const amber=0xee9c32,output=0x2788c5
+   for(const [port,c] of [[line,amber],[motor,output]]){
+     drum(x-.437,1.421,z+port,.019,.054,ink,12)
+     drum(x-.437,1.396,z+port,.0195,.017,c,12)
+   }
+   drum(x+feedX,1.951,z+feedZ,.019,.043,ink,12)
+   drum(x+feedX,1.926,z+feedZ,.018,.017,amber,12)
+   const input=[[x+feedX,1.959,z+feedZ],[x+feedX,turn,z+feedZ],[x+feedX,turn,z+line]]
+   if(i)input.push([x-.437,turn,z+line])
+   input.push([x-.437,1.403,z+line])
+   pipe(input,.013,coal,false,.031)
+   // Route each motor cable below the exchanger to its own terminal box.
+   const run=1.145+i*.035,target=i?last:split
+   drum(x+.19,1.024,z+target,.021,.045,ink,12)
+   drum(x+.19,1.048,z+target,.019,.016,output,12)
+   pipe([[x-.437,1.403,z+motor],[x-.437,run,z+motor],[x+.19,run,z+motor],[x+.19,run,z+target],[x+.19,1.02,z+target]],.013,black,false,.038)
  }
  cduSensor(x,z,k)
  layer=''
@@ -562,8 +776,8 @@ for(const b of batches.values()){
  g.computeBoundingBox();g.computeBoundingSphere()
  const metal=[steel,bright,silver,brass,gold].includes(b.c)
  const m=new T.MeshPhongMaterial({color:b.c,specular:metal?0x686663:0x252728,shininess:metal?52:32})
- wrap(new T.Mesh(g,m),b.id,b.layer)
+ wrap(new T.Mesh(g,m),b.id,b.layer,b.side)
 }
 group.updateMatrixWorld(true)
-return {group,parts,routes}
+return {group,parts,routes,doors:cabinetDoors(group,parts)}
 }

@@ -8,18 +8,24 @@ import {inspect,openings} from './inspection.js'
 import {description} from './content.js'
 
 const $=id=>document.getElementById(id)
-const {group,parts,routes}=build()
+const {group,parts,routes,doors}=build()
 let canvas=$('model')
 const stage=$('stage'),flow=$('flow'),ctx=flow.getContext('2d'),panel=$('panel'),tip=$('tip')
+const insideIcon=$('insideIcon')
 let draw=renderer(canvas,group)
 const camera=new T.OrthographicCamera(-1,1,1,-1,.05,150)
 const V=(...p)=>new T.Vector3(...p),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-const index=['cduA','trainA','supply','branchA1','shutA1','rackA1','plateA1','rropeA1','evA1','rshutA1','return','air','vent-r','buffer','cdureturn','exp','drain','drain-a','bypass']
-const insideKeys=['filter','pump','hx','facility','control','crope']
+const index=['cduA','trainA','cdusupply','supply','branchA1','shutA1','rackA1','plateA1','rropeA1','evA1','return','air','vent-r','buffer','cdureturn','exp','drain','drain-a','bypass']
+const shutoff=id=>['shut','rshut'].includes(parts[id]?.kind)
+const paired=(a,b)=>shutoff(a)&&shutoff(b)&&a.slice(-2)===b.slice(-2)
+const insideKeys=['filter','pump','hx','facility','plc','vfd','crope']
+const insideViews=insideKeys.filter(kind=>openings[kind])
+const nextView=kind=>insideViews[(insideViews.indexOf(kind)+1)%insideViews.length]
+const viewNames={filter:'Strainer',pump:'Pump',hx:'Heat exchanger',plc:'Control panel',vfd:'VFD'}
 const rackKinds=['branch','shut','rack','plate','rrope','ev','rshut']
-const rackInterior=['rack','plate','rrope']
-let isolated=''
+const rackInterior=['plate','rrope']
+let isolated='',rackOpen=false
 const sections=index.filter(id=>openings[parts[id].kind])
 const systemLabel=stage.getAttribute('aria-label')
 const world=$('world')
@@ -29,7 +35,7 @@ const trail=[]
 let sectionSlot=-1
 let autoFit=true,unit='',field={spans:[],ends:[]}
 const layout=systemMarkers(parts,activateMarker,group)
-const names={cdu:'CDU',train:'CDU train',rack:'IT rack'}
+const names={cdu:'CDU',train:'CDU train',rack:'IT rack',shut:'Rack shutoff valves'}
 const onMobile=()=>matchMedia('(max-width:760px)').matches&&!matchMedia('(max-height:500px) and (orientation:landscape)').matches
 let W,H,dpr,view,animation,dirty=true,quick=false,idle,hover='',chosen='',playing=!reduce.matches,clock=.177,last=0,low=false,menu=false,active=[]
 const direction=v=>V(Math.sin(v.yaw)*Math.cos(v.el),Math.sin(v.el),Math.cos(v.yaw)*Math.cos(v.el))
@@ -66,7 +72,15 @@ function detailView(id){
    p={...p,spot:[x,.529+.482*plateIndex,z],span:.93}
  }
  if(unit&&id==='cdu'+unit)p={...p,yaw:-1.483,el:.19,span:3.53,spot:[-5.85,1.367,p.spot[2]]}
- if(isolated){
+ if(rackOpen&&p.kind==='rack'&&!cut){
+   const [x,,z]=p.spot
+   p={...p,spot:[x,1.31,z+Math.sign(z)*.68],span:3.13,el:.13,yaw:z>0?-.145:Math.PI-.145}
+ }
+ if(shutoff(id)){
+   const [x,,z]=parts['rack'+id.slice(-2)].spot
+   // One view for the pair, including the Energy Valve below the return.
+   p={spot:[x,3.36,z+Math.sign(z)*.145],span:1.56,el:.14,yaw:z>0?-.16:Math.PI-.16}
+ }else if(isolated){
    const [x,,z]=parts['rack'+isolated].spot
    p={spot:[x,2.075,z+Math.sign(z)*.42],span:4.61,el:.158,yaw:z>0?-.20:Math.PI-.20}
  }
@@ -166,10 +180,10 @@ function render(dt){
  camera.position.copy(v.target).addScaledVector(direction(v),50)
  camera.lookAt(v.target);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  draw(camera,quick||gliding,clock,low,v.scale)
- if(!cut&&!stage.classList.contains('travelling'))layout(camera,W,H,chosen,unit,chosen?panel.getBoundingClientRect():null,onMobile(),isolated)
+ if(!cut&&!doors.moving&&!stage.classList.contains('travelling'))layout(camera,W,H,chosen,unit,chosen?panel.getBoundingClientRect():null,onMobile(),isolated,rackOpen)
  if(!draw.gpu)field=projectArrows({routes,view:v,normal:direction(v),R:right(v),U:up(v),draw,rx:w/W,ry:h/H,low,
-  visible:({layer,id})=>layer==='interior'?unit&&parts[id].unit===unit:layer!=='inside'||isOpen(id),
-  related:(id,layer,route)=>highlight?pathMatches(id,route):!chosen||(isRelated(id,chosen)&&!(chosen==='cdureturn'&&layer==='feed'))})
+  visible:({layer,id})=>layer==='interior'||layer==='inside'?doors.inside(id):true,
+  related:(id,layer,route)=>highlight?pathMatches(id,route):!chosen||isRelated(id,chosen,layer)})
  dirty=gliding
 }
 function resize(){
@@ -187,10 +201,33 @@ function flowFrame(){
  ctx.clearRect(0,0,W,H)
  paintArrows(ctx,field,clock)
 }
+// The flags rotate around their actuator shafts as a pair. The state
+// belongs to this rack only, independent of the coolant animation clock.
+const closedColor=new T.Color(0xff5947)
+const flags=group.children.filter(m=>m.userData.layer==='aligned').map(mesh=>({
+ mesh,pivot:mesh.geometry.boundingSphere.center.clone(),q:0,target:0
+}))
+function turnFlags(dt){
+ let turning=false
+ for(const flag of flags){
+   if(flag.q===flag.target)continue
+   const {mesh,pivot,target}=flag
+   const delta=clamp(target-flag.q,-dt/.55,dt/.55)
+   flag.q=reduce.matches?target:clamp(flag.q+delta,0,1)
+   const step=ease(flag.q)
+   mesh.rotation.z=-step*Math.PI/2*Math.sign(pivot.z)
+   mesh.position.copy(pivot).applyQuaternion(mesh.quaternion).negate().add(pivot)
+   mesh.material.color.copy(mesh.userData.original).lerp(closedColor,step)
+   turning=true
+ }
+ if(turning)request(flags.some(f=>f.q!==f.target))
+}
 function tick(t){
  const dt=last?Math.max(0,Math.min(.09,(t-last)/1000)):0
  last=t
  if(animation)advance(t)
+ if(doors.tick(dt))request(doors.moving)
+ turnFlags(dt)
  if(cut){
    if(cutLevel>0)cut.tick(t,cutLevel)
    if(worldLevel<=.001){
@@ -212,25 +249,30 @@ function tick(t){
  if(!draw.gpu&&(changed||playing))flowFrame()
  requestAnimationFrame(tick)
 }
-const isOpen=id=>!!chosen&&(!!isolated||rackInterior.includes(parts[chosen]?.kind))&&id.slice(-2)===chosen.slice(-2)
-function isRelated(id,key){
+const isOpen=id=>!!chosen&&(!!isolated||rackOpen||rackInterior.includes(parts[chosen]?.kind))&&id.slice(-2)===chosen.slice(-2)
+function isRelated(id,key,layer){
  if(!key)return false
  if(id===key||parts[id].header===key)return true
  if(isolated&&id.endsWith(isolated)&&rackKinds.includes(parts[id].kind))return true
  if(unit&&key==='cdu'+unit&&parts[id].unit===unit)return true
- if(key==='cdureturn'&&['trainA','trainB'].includes(id))return true
+ if(parts[id].kind==='train'){
+   if(key==='cdureturn')return layer!=='feed'
+   if(key==='cdusupply')return layer!=='inlet'
+ }
+ if(key==='supply'&&id==='cdusupply')return true
  if(key==='return'&&id==='air')return true
  if(key==='air'&&id==='vent-a'||parts[id].vessel===key)return true
  if(key==='exp'&&id==='cdureturn')return true
  if(key==='bypass'&&['supply','return'].includes(id))return true
  const type=parts[key].kind,n=key.slice(-2)
+ if(shutoff(key))return paired(id,key)||id==='branch'+n||id==='ev'+n
  if(type==='branch')return id==='shut'+n||id==='rshut'+n||id==='ev'+n
  if(type==='rack')return id==='plate'+n||id==='rrope'+n
- if(['shut','rshut','ev'].includes(type))return id==='branch'+n
+ if(type==='ev')return id==='branch'+n
  if(type==='train')return id==='cdu'+key.slice(-1)
  return false
 }
-const pathType=p=>p.id==='vent-s'||['supply','shut'].includes(p.kind)?'supply':
+const pathType=p=>['vent-s','vent-cs'].includes(p.id)||['supply','cdusupply','shut'].includes(p.kind)?'supply':
    ['return','rshut','ev','air','vent','drain','cdureturn','buffer','pump','filter','exp'].includes(p.kind)?'return':''
 function pathMatches(id,route){
  if(route)return route.mode==='bypass'||(route.c===(highlight==='supply'?supply:hot))
@@ -248,21 +290,23 @@ for(const key of ['supply','return'])$(key+'Key').onclick=()=>{
  if(animation)animation.duration=290
 }
 function sceneState(animate=false){
+ doors.set(unit||(isOpen(chosen)?chosen.slice(-2):''),reduce.matches)
  active=[]
  // A stopped branch has no supply, return, manifold or cold plate flow.
  // This state belongs only to the current rack isolation illustration.
  for(const route of routes)route.stopped=!!isolated&&route.mode==='rack'&&route.id.endsWith(isolated)
+ for(const f of flags)f.target=Number(!!isolated&&f.mesh.userData.id.endsWith(isolated))
  for(const mesh of group.children){
    const {id,layer,original}=mesh.userData
-   const shut=!!isolated&&id.endsWith(isolated)
-   mesh.visible=layer==='aligned'?!shut:layer==='across'?shut:layer==='enclosure'?id!=='cdu'+unit:layer==='interior'?!!unit&&id.endsWith(unit):layer==='closed'?!low:layer==='open'?low:layer==='door'?!isOpen(id):layer==='inside'?isOpen(id):true
+   mesh.visible=mesh.userData.side?doors.shown(id):layer==='interior'||layer==='inside'?doors.inside(id):layer==='closed'?!low:layer==='open'?low:true
    if(!mesh.visible)continue
    active.push(mesh)
-   const c=mesh.material.color.copy(original)
+   const c=mesh.material.color
+   if(layer!=='aligned')c.copy(original)
    const data=mesh.userData
    data.from=data.wash||0
    data.to=0
-   if(chosen&&(!isRelated(id,chosen)||chosen==='cdureturn'&&layer==='feed')){
+   if(chosen&&!isRelated(id,chosen,layer)){
     if(mesh.material.map){mesh.visible=false;active.pop();continue}
     const nearby=unit&&(id==='cdu'+unit||parts[id].unit===unit)
     const adjacent=chosen.slice(-2)===id.slice(-2)&&rackKinds.includes(parts[id].kind)
@@ -270,23 +314,25 @@ function sceneState(animate=false){
    }
    if(highlight&&!pathMatches(id,data.route))data.to=.81
    else if(highlight&&['cdu','rack'].includes(parts[id]?.kind))data.to=.46
-   if(draw.gpu&&hover===id){data.to=0;c.copy(original).multiplyScalar(1.15).addScalar(.026)}
+   if(draw.gpu&&hover===id&&layer!=='aligned'){data.to=0;c.copy(original).multiplyScalar(1.15).addScalar(.026)}
    data.wash=animate?data.from:data.to
  }
  request(false)
 }
 function populate(slot=-1){
  const p=parts[chosen],desc=description(p,low)
- const open=unit&&p.kind==='cdu'
+ const open=!!unit&&p.kind==='cdu'
+ const insideRack=rackOpen&&p.kind==='rack'
  const viewingInside=document.body.classList.contains('inspect')
  $('overview').hidden=viewingInside
- $('actions').prepend($('cabinet'))
- $('name').textContent=open?'Inside CDU '+unit:p.vessel?parts[p.vessel].name+' drain':p.name
+ $('name').textContent=open?'Inside CDU '+unit:insideRack?'Inside rack '+chosen.slice(-2):p.vessel?parts[p.vessel].name+' drain':p.name
+ $('importance').hidden=!!isolated||open||insideRack||viewingInside
+ $('why').textContent=desc[3]
  // On touch screens the pointer can't remain over a marker to identify
  // which rack, pump or header the current view belongs to.
  let location=''
  if(!isolated&&!open){
-   if(p.unit)location='CDU '+p.unit+(p.kind==='pump'&&slot>=0?' · Pump P'+(slot+1):'')
+   if(p.unit)location='CDU '+p.unit+(['pump','vfd'].includes(p.kind)&&slot>=0?' · Pump P'+(slot+1):'')
    else if(p.kind==='cdu')location='CDU '+chosen.at(-1)
    else if(p.kind!=='rack'&&rackKinds.includes(p.kind)){
      location='Rack '+chosen.slice(-2)+(p.kind==='plate'&&slot>=0?' · Plate '+(slot+1):'')
@@ -295,22 +341,42 @@ function populate(slot=-1){
  }
  $('location').hidden=!location
  $('location').textContent=location
- const title=chosen==='vent-a'?'automatic vent':openings[p.kind]
- $('cabinet').title=''
- $('cabinet').hidden=!(p.kind==='cdu'||p.unit||title)
- $('cabinet').textContent=title?'Open '+title:p.unit?'Back to open CDU '+unit:open?'Close CDU '+unit:'Open CDU '+chosen.slice(-1)
+ const title=openings[p.kind]
+ const cabinet=$('cabinet')
+ const lookInside=!viewingInside&&!isolated&&!open&&!insideRack&&(!!title||p.kind==='cdu'||p.kind==='rack')
+ cabinet.classList.toggle('look-inside',lookInside)
+ cabinet.title=lookInside?'Look inside '+$('name').textContent:''
+ cabinet.hidden=!(lookInside||viewingInside||p.unit||open||insideRack)
+ cabinet.textContent=lookInside?'Look inside':p.unit?'Back to open CDU '+unit:insideRack?'Close rack '+chosen.slice(-2):'Close CDU '+unit
+ if(lookInside||((open||insideRack)&&!isolated)){
+   if(lookInside)cabinet.prepend(insideIcon)
+   $('entry').append(cabinet)
+ }else $('actions').prepend(cabinet)
  $('backUnit').hidden=!(p.unit&&title)
  if(p.unit&&title)$('backUnit').textContent='Back to CDU '+unit
  const row=chosen.slice(-2)
- const links=open?insideKeys:p.kind==='rack'?['plate','rrope']:p.kind==='branch'?['shut','ev','rshut']:[]
+ const pair=shutoff(chosen)
+ if(pair){
+   $('name').textContent='Rack '+row+' shutoffs'
+   $('location').hidden=true
+ }
+ $('pair').hidden=!pair&&!isolated
+ if(pair||isolated){
+   $('valveStates').classList.toggle('closed',!!isolated)
+   $('valveStates').classList.toggle('reverse',row[0]==='B')
+   $('supplyState').textContent=$('returnState').textContent=isolated?'Closed':'Open'
+ }
+ const isolateHost=pair||isolated?$('pair'):$('actions')
+ if($('isolate').parentElement!==isolateHost)isolateHost.append($('isolate'))
+ const links=open?insideKeys:insideRack?['plate','rrope']:p.kind==='branch'?['shut','ev']:[]
  $('insideGroup').hidden=!links.length||!!isolated
  if(links.length){
-  if(open)desc[0]='The CDU circulates coolant through the racks and transfers their heat to facility water.'
+  if(open)desc[0]='The control panel sits above the two pump drives.'
   $('groupHeading').textContent=open?'Inside the cabinet':p.kind==='rack'?'Inside the rack':'Valves on this rack'
   $('internals').replaceChildren()
   for(const kind of links){
    const id=kind+(open?unit:row),b=document.createElement('button')
-   b.textContent=parts[id].name
+   b.textContent=shutoff(id)?names.shut:parts[id].name
    b.onclick=()=>kind==='plate'?openSection(id):select(id)
    $('internals').append(b)
   }
@@ -320,21 +386,21 @@ function populate(slot=-1){
    $('backUnit').hidden=false
    $('backUnit').textContent='Back to rack '+row
  }
- $('isolate').hidden=!rackKinds.includes(p.kind)||viewingInside||p.kind==='plate'
+ $('isolate').hidden=!rackKinds.includes(p.kind)||viewingInside||p.kind==='plate'||(p.kind==='rack'&&!insideRack&&!isolated)
  $('isolate').textContent=isolated?'Reset demonstration':'Show rack isolation'
- $('howTitle').textContent=isolated?'Valve positions':sense?'How it detects a leak':'How it works'
+ $('howTitle').textContent=isolated?'What closed':pair?'How they work together':sense?'How it detects a leak':'How it works'
  $('whereTitle').textContent=isolated?'What stays connected':sense?'Why it’s here':'In the loop'
  if(isolated){
    $('name').textContent='Rack '+isolated+' isolated'
-   desc[0]='In this example, a leak has been detected at the rack. Both electric shutoffs are closed.'
-   desc[1]='The red bars mark the closed valves. The supply stops feeding the rack. The return shutoff above the Energy Valve blocks flow back from the shared return header.'
+   desc[0]='A leak alarm closed both valves and stopped flow to this rack.'
+   desc[1]='The red bars show both valves closed. The blue valve blocks incoming coolant. The orange valve stops backflow from the return header through the Energy Valve.'
    desc[2]='The other racks continue to circulate coolant. The isolated rack can still contain pressurized liquid.'
    $('cabinet').hidden=$('backUnit').hidden=true
  }
  ;['purpose','how','where'].forEach((id,i)=>$(id).textContent=desc[i])
  $('demo').hidden=chosen!=='bypass'||document.body.classList.contains('inspect')
  $('demo').textContent=low?'Restore rack demand':'Reduce rack demand'
- for(const button of $('items').children)button.setAttribute('aria-current',String(p.kind==='drain'?button.dataset.id===chosen:parts[button.dataset.id].kind===p.kind))
+ for(const button of $('items').children)button.setAttribute('aria-current',String(p.kind==='drain'?button.dataset.id===chosen:parts[button.dataset.id].kind===(pair?'shut':p.kind)))
  $('copy').scrollTop=0
 }
 function endSection(closing=false){
@@ -353,7 +419,10 @@ function endSection(closing=false){
 }
 function activateMarker(id,slot=-1){
  const p=parts[id]
- if(p.kind==='cdu')select(id,true)
+ // Exterior markers stop at the overview, including switches to another
+ // device. Markers already inside a rack or CDU keep their direct action.
+ if(id!==chosen&&!p.unit&&!rackInterior.includes(p.kind)){select(id);return}
+ if(p.kind==='cdu'||p.kind==='rack')select(id,true)
  else if(openings[p.kind])openSection(id,'',slot)
  else select(id)
 }
@@ -375,7 +444,7 @@ function remember(id,mode,returning){
  }
  if(highlight)choosePath('')
  if(!chosen||returning)return
- const current=cut?'cut':chosen==='cdu'+unit?'cabinet':'overview'
+ const current=cut?'cut':rackOpen||chosen==='cdu'+unit?'cabinet':'overview'
  if(chosen===id&&current===mode)return
  const ancestor=trail.findIndex(page=>page.id===id&&page.mode===mode)
  if(ancestor>=0){trail.length=ancestor;return}
@@ -415,7 +484,7 @@ function openSection(id,parent='',slot=-1,returning=null){
  if(cut)endSection()
  cutParent=parent;sectionSlot=slot
  const p=parts[id]
- unit=p.unit||'';chosen=id;low=false;isolated=''
+ unit=p.unit||'';rackOpen=false;chosen=id;low=false;isolated=''
  plateIndex=p.kind==='plate'?slot:-1
  if(p.kind==='ev'||p.kind==='plate')sectionRack=id.slice(-2)
  if(p.kind==='vent')ventChoice=id
@@ -425,10 +494,10 @@ function openSection(id,parent='',slot=-1,returning=null){
  populate(slot)
  $('middle').append($('cabinet'))
  $('cabinet').textContent=parent?'Back':'Overview'
- $('cabinet').title=parent?'Back to '+parts[parent].name.toLowerCase():('View '+p.name.toLowerCase()+' in the system')
+ $('cabinet').title=parent?'Back to '+parts[parent].name:p.name+' overview'
  $('home').title='Reset cutaway view';$('home').setAttribute('aria-label','Reset cutaway view')
  $('previous').textContent=unit?'CDU '+unit:'Previous'
- $('next').textContent=unit?(p.kind==='pump'?'Heat exchanger':'Pump'):'Next'
+ $('next').textContent=unit?viewNames[nextView(p.kind)]:'Next'
  if(p.kind==='plate'){
    $('name').textContent='Cold plate'
    $('cabinet').textContent='Rack '+sectionRack
@@ -437,6 +506,7 @@ function openSection(id,parent='',slot=-1,returning=null){
  if(unit){
    $('backUnit').hidden=true
    if(p.kind==='pump')$('name').textContent='Circulation pump'
+   if(p.kind==='vfd')$('name').textContent='Pump drive (VFD)'
  }
  stage.setAttribute('aria-label',$('name').textContent+' cutaway. Select an internal part. Drag to tilt, scroll to zoom, shift-drag to pan. Escape closes the cutaway.')
  const layer=outgoing?.layer==='sectionCanvas'?'sectionAlt':'sectionCanvas'
@@ -450,8 +520,9 @@ function openSection(id,parent='',slot=-1,returning=null){
  $('copy').scrollTop=returning?.scroll??0
 }
 function select(id,keep=false,reset=false,returning=null){
+ if(paired(id,chosen)&&!returning){toggleMenu(false);return}
  const finishPanel=panelChange(panel)
- if(id)remember(id,keep&&parts[id].kind==='cdu'?'cabinet':'overview',returning)
+ if(id)remember(id,keep&&['cdu','rack'].includes(parts[id].kind)?'cabinet':'overview',returning)
  else if(highlight)choosePath('')
  const restore=id||reset?null:overview
  if(!id){overview=null;trail.length=0;$('back').hidden=true}
@@ -460,6 +531,7 @@ function select(id,keep=false,reset=false,returning=null){
  hover='';hideTip()
  chosen=id;autoFit=!id&&(restore?.autoFit??true);low=returning?.low??false;isolated=returning?.isolated??''
  unit=parts[id]?.unit||(keep&&parts[id]?.kind==='cdu'?id.slice(-1):'')
+ rackOpen=keep&&parts[id]?.kind==='rack'
  panel.hidden=!id;panel.inert=!id;document.body.classList.toggle('detail',!!id)
  if(id){
    panel.classList.remove('cut-info')
@@ -473,7 +545,7 @@ function select(id,keep=false,reset=false,returning=null){
  finishPanel();reveal()
  if(returning)$('copy').scrollTop=returning.scroll
 }
-$('backUnit').onclick=()=>unit?select('cdu'+unit,true):select('rack'+chosen.slice(-2))
+$('backUnit').onclick=()=>unit?select('cdu'+unit,true):select('rack'+chosen.slice(-2),true)
 $('isolate').onclick=()=>{
  if(!chosen||cut||!rackKinds.includes(parts[chosen].kind))return
  const finishPanel=panelChange(panel)
@@ -483,17 +555,17 @@ $('isolate').onclick=()=>{
  moveTo(detailView(chosen));finishPanel();reveal()
 }
 $('cabinet').onclick=()=>{
- if(cut&&parts[chosen].kind==='plate')select('rack'+sectionRack)
+ if(cut&&parts[chosen].kind==='plate')select('rack'+sectionRack,true)
  else if(cut)closeSection()
- else if(openings[parts[chosen].kind])openSection(chosen)
+ else if($('cabinet').classList.contains('look-inside'))activateMarker(chosen)
  else if(parts[chosen].unit)select('cdu'+unit,true)
- else select(chosen,!unit)
+ else select(chosen)
 }
 function next(n){
  if(cut?.step(n))return
  if(cut&&unit){
    if(n<0)select('cdu'+unit,true)
-   else openSection((parts[chosen].kind==='pump'?'hx':'pump')+unit)
+   else openSection(nextView(parts[chosen].kind)+unit)
    return
  }
  if(cut){
@@ -506,7 +578,7 @@ function next(n){
   const order=['cdu',...insideKeys],i=order.indexOf(parts[chosen].kind)
   select(order[(i+n+order.length)%order.length]+unit,true);return
  }
- let i=index.includes(chosen)?index.indexOf(chosen):index.findIndex(k=>parts[k].kind===parts[chosen]?.kind)
+ const i=shutoff(chosen)?index.indexOf('shutA1'):index.includes(chosen)?index.indexOf(chosen):index.findIndex(k=>parts[k].kind===parts[chosen]?.kind)
  const id=index[(i+n+index.length)%index.length]
  let use=id
  if(chosen&&rackKinds.includes(parts[chosen].kind)&&id.endsWith('A1'))use=id.slice(0,-2)+chosen.slice(-2)
@@ -520,8 +592,13 @@ function toggleMenu(open){
 }
 for(const id of index){
  const p=parts[id],b=document.createElement('button'),tag=document.createElement('small')
- b.dataset.id=id;b.textContent=p.vessel?parts[p.vessel].name+' drain':names[p.kind]||p.name;tag.textContent=p.tag;b.append(tag)
- b.onclick=()=>{select(id);$('close').focus({preventScroll:true})}
+ b.dataset.id=id;b.textContent=p.vessel?parts[p.vessel].name+' drain':names[p.kind]||p.name;tag.textContent=shutoff(id)?'XV-S / XV-R':p.tag;b.append(tag)
+ b.onclick=()=>{
+   select(id)
+   const action=$('cabinet')
+   const target=action.classList.contains('look-inside')?action:$('close')
+   target.focus({preventScroll:true})
+ }
  $('items').append(b)
 }
 function play(run){
@@ -549,21 +626,24 @@ function pick(x,y,pad=false){
  for(const [a,b] of pts){
   coords.set(2*(x+a)/W-1,1-2*(y+b)/H)
   ray.setFromCamera(coords,camera)
-  const h=ray.intersectObjects(active,false)[0]
+  const h=ray.intersectObjects(active,false).find(hit=>hit.object.visible)
   if(h)return h.object.userData.id
  }
  return ''
 }
-let pointers=new Map(),moved=false,down=null,hoverEvent,hoverFrame
+let pointers=new Map(),moved=false,down=null,hoverEvent,hoverFrame,pointing=null
 function hideTip(){
+ pointing?.classList.remove('pointing')
+ pointing=null
  tip.hidden=true
  if(hover){hover='';if(!cut&&draw.gpu)sceneState()}
  stage.style.cursor='grab'
 }
 function hoverAt(){
  hoverFrame=0
- if(!hoverEvent||animation||gliding||pointers.size||menu||panel.classList.contains('reading')||hoverEvent.target.closest('.pin'))return
+ if(!hoverEvent||animation||(!cut&&doors.moving)||gliding||pointers.size||menu||panel.classList.contains('reading')||hoverEvent.target.closest('.pin'))return
  const {clientX:x,clientY:y}=hoverEvent,id=pick(x,y)
+ if(id&&(id===(cut?cut.selected:chosen)||!cut&&paired(id,chosen))){hideTip();return}
  if(hover!==id){
    hover=id
    if(!cut&&draw.gpu)sceneState()
@@ -607,7 +687,17 @@ stage.addEventListener('pointerdown',e=>{
 })
 stage.addEventListener('pointermove',e=>{
  if(!pointers.has(e.pointerId)){
-  if(e.target.closest('.pin')){if(hover)hideTip();hoverEvent=null;return}
+  // Only an actual mouse move over a new pin can show a preview label.
+  // Tapping, clicking or moving the camera under the cursor cannot pin it.
+  const pin=e.target.closest('.pin')
+  if(pin!==pointing){
+   hideTip()
+   if(pin&&e.pointerType==='mouse'){
+     pointing=pin
+     pin.classList.add('pointing')
+   }
+  }
+  if(pin){hoverEvent=null;return}
   if(e.pointerType==='mouse'){hoverEvent=e;if(!hoverFrame)hoverFrame=requestAnimationFrame(hoverAt)}
   return
  }
@@ -633,10 +723,10 @@ function finish(e){
   stage.style.cursor='grab'
   if(!moved&&e.type==='pointerup'&&e.button===0){
    if(down.marker){if(down.marker.isConnected&&!down.marker.inert)down.marker.click();return}
-   if(animation&&stage.classList.contains('travelling'))return
+   if(animation&&stage.classList.contains('travelling')||!cut&&doors.moving)return
    const id=pick(e.clientX,e.clientY,e.pointerType!=='mouse')
    if(cut)cut.focus(id)
-   else if(id||chosen)select(id,!!unit&&id==='cdu'+unit)
+   else if(id||chosen)select(id,(!!unit&&id==='cdu'+unit)||(rackOpen&&id===chosen))
   }else request(false)
  }
 }
@@ -650,7 +740,7 @@ stage.addEventListener('wheel',e=>{
 },{passive:false})
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
- if(e.key==='Escape'){if(menu){toggleMenu(false);$('list').focus()}else if(cut)closeSection();else if(isolated)$('isolate').click();else if(parts[chosen]?.kind==='rrope')select('rack'+chosen.slice(-2));else if(unit)select('cdu'+unit,!!parts[chosen].unit);else select('')}
+ if(e.key==='Escape'){if(menu){toggleMenu(false);$('list').focus()}else if(cut)closeSection();else if(isolated)$('isolate').click();else if(parts[chosen]?.kind==='rrope')select('rack'+chosen.slice(-2),true);else if(rackOpen)select(chosen);else if(unit)select('cdu'+unit,!!parts[chosen].unit);else select('')}
  else if(e.key==='p'||e.key==='P')toggleMenu(!menu)
  else if(e.key==='+'||e.key==='=')zoom(1.2)
  else if(e.key==='-')zoom(1/1.2)

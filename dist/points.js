@@ -3,7 +3,11 @@
 import {bypassPoints} from './bypass.js'
 import {drainPoints} from './drain.js'
 import {platePoints} from './coldplate.js'
+import {filterPoints} from './filter.js'
+import {plcPoints} from './plc.js'
+import {vfdPoints} from './vfd.js'
 export const innerPoints={
+ filter:filterPoints,plc:plcPoints,vfd:vfdPoints,
  plate:platePoints,
  bypass:bypassPoints,drain:drainPoints,
  buffer:{
