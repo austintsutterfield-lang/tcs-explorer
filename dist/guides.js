@@ -18,9 +18,9 @@ export const guides={
   }
  },
  buffer:{
-  summary:'Warm return coolant mixes with the coolant already in the tank. When rack load changes, the outlet temperature changes more slowly than the inlet temperature.',
+  summary:'Follow the brighter orange coolant as it enters from the right and mixes in the tank. The outlet at the top warms later and more gradually.',
   parts:{
-   inlet:['Return inlet','Warm coolant enters from the air separator. Brighter orange shows a hotter return.'],
+   inlet:['Return inlet','When the racks release more heat, warmer coolant arrives from the air separator.'],
    baffle:['Inlet deflector','The deflector turns the incoming flow downward so it mixes before reaching the outlet.'],
    bulk:['Mixing volume','With more coolant in the loop, the same heat input causes a smaller temperature rise.'],
    outlet:['Outlet to the CDUs','The pumps draw mixed coolant from the top.'],

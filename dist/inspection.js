@@ -85,6 +85,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
  // Use the actual centers of the four nozzles for projected labels.
  const tags=(portEnds||[]).map(({id,inlet,point,color})=>{
     const node=document.createElement('button')
+    node.setAttribute('aria-pressed','false')
     const facility=id==='primary'
     node.textContent=facility?(inlet?'Facility supply':'Facility return'):(inlet?'TCS return':'TCS supply')
     node.style.setProperty('--pipe','#'+color.toString(16).padStart(6,'0'))
@@ -111,6 +112,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
  function traceCircuit(id){
    circuit=id
    isolate(id)
+   for(const tag of tags)tag.node.setAttribute('aria-pressed',String(tag.id===id))
    for(const b of modes.children)b.setAttribute('aria-pressed',String(b.dataset.path===id))
    dirty=true
  }
@@ -121,7 +123,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas'){
    if(ports.hidden)return
    const screens=tags.map(({point})=>point.clone().project(cam))
    const positions=screens.map(v=>y+(1-v.y)*h/2)
-   if(screens.some(v=>(v.x+1)*w/2<134||Math.abs(v.y)>.94)||positions.some((v,i)=>positions.some((u,j)=>i!==j&&Math.abs(v-u)<26))){
+   if(screens.some(v=>(v.x+1)*w/2<152||Math.abs(v.y)>.94)||positions.some((v,i)=>positions.some((u,j)=>i!==j&&Math.abs(v-u)<33))){
      ports.hidden=true;return
    }
    tags.forEach(({node,id},i)=>{

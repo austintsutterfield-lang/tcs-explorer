@@ -605,6 +605,7 @@ function play(run){
  if(cut)cut.play(run)
  else playing=run
  const title=(run?'Pause':'Play')+(cut?' cycle':' flow')
+ $('play').dataset.state=run?'playing':'paused'
  $('play').querySelector('span').textContent=cut?(run?'Pause':'Play'):'Flow'
  $('play').setAttribute('aria-label',title);$('play').title=title+' (Space)'
  $('pauseicon').setAttribute('d',run?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4L20 12 6 20Z')

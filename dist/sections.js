@@ -82,11 +82,11 @@ export function kit(){
   }
   set();return {m,set}
  }
- function conduit(id,a,b,r,wall,c,liquid=0xc56a49){
+ function conduit(id,a,b,r,wall,c,liquid=0xc56a49,rows=2){
   const v=V(...a),w=V(...b).sub(v),h=w.length(),q=new T.Quaternion().setFromUnitVectors(up,w.clone().normalize())
   const start=root.children.length
   section(id,[[r,0],[r,h]],wall,c,steel,1.31,gun,26)
-  const f=face(id,[[r-wall,0],[r-wall,h]],liquid,.012).m
+  const f=face(id,seq(rows,(_,s)=>[r-wall,h*s]),liquid,.012).m
   for(const m of root.children.slice(start)){m.position.applyQuaternion(q).add(v);m.quaternion.premultiply(q)}
   return f
  }
@@ -172,8 +172,87 @@ export function expansion(){
  return {root,span:3.72,yaw:-.219,el:.097,period:12,update}
 }
 
+// Advect a warm return pulse through the section. Local delays follow the
+// deflected jet, then the broad recirculation path. This is an illustration
+// of thermal storage, with no assumed operating temperatures or flow rates.
+function bufferTemperature(inlet,mouth,bulk,outlet){
+ // Reuse one small colour scale in both renderers. Only the coordinate on
+ // that scale changes each frame. It interpolates across the fluid faces.
+ const strip=document.createElement('canvas')
+ strip.width=512;strip.height=128
+ const ctx=strip.getContext('2d'),gradient=ctx.createLinearGradient(0,0,512,0)
+ gradient.addColorStop(0,'#a85139')
+ gradient.addColorStop(.55,'#de6930')
+ gradient.addColorStop(1,'#fc9634')
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,strip.width,strip.height)
+ const shade=ctx.createLinearGradient(0,0,0,strip.height)
+ shade.addColorStop(0,'rgba(55,24,19,0)')
+ shade.addColorStop(.69,'rgba(55,24,19,.025)')
+ shade.addColorStop(1,'rgba(55,24,19,.29)')
+ ctx.fillStyle=shade;ctx.fillRect(0,0,strip.width,strip.height)
+ const palette=new T.CanvasTexture(strip)
+ // x, y, mixing width, arrival time (fraction of a loop), dilution
+ const stations=[
+  [.642,-.12,.105,.19,0],[.452,-.14,.112,.209,.05],[.286,-.217,.127,.227,.10],
+  [.126,-.392,.15,.248,.16],[-.058,-.619,.183,.274,.23],[-.257,-.787,.234,.307,.32],
+  [-.429,-.645,.273,.355,.42],[-.479,-.307,.282,.407,.54],[-.439,.107,.303,.454,.65],
+  [-.332,.542,.334,.498,.78],[-.221,.927,.372,.544,.91],[0,1.263,.342,.58,1],
+  [.168,.769,.256,.549,.88],[.431,.531,.24,.611,.94],[.299,.32,.176,.659,1]
+ ]
+ function mixing(x,y){
+  // Overlapping flow bands make the plume spread as it slows. Away from
+  // the main stream the stored volume changes more slowly and uniformly.
+  let weight=.16,time=weight*(.49+.073*y),mixed=weight
+  for(const [cx,cy,width,lag,blend] of stations){
+   const w=Math.exp(-((x-cx)**2+(y-cy)**2)/(2*width*width))
+   weight+=w;time+=lag*w;mixed+=blend*w
+  }
+  // Match both port sections without a seam across the nozzle.
+  const entry=ramp(.38,.642,x)*(1-ramp(.128,.225,Math.abs(y+.12)))
+  const exit=ramp(.89,1.263,y),core=(1-entry-exit)/weight
+  return [time*core+.19*entry+.58*exit,mixed*core+exit]
+ }
+ function field(m,sample,radius){
+  // The warm/cool scale stays the same at every viewing angle.
+  m.material.dispose()
+  m.material=new T.MeshBasicMaterial({map:palette,side:T.DoubleSide})
+  const p=m.geometry.attributes.position,n=p.count
+  const uv=new T.BufferAttribute(new Float32Array(n*2),2).setUsage(T.DynamicDrawUsage)
+  m.geometry.setAttribute('uv',uv)
+  const lag=new Float32Array(n),width=new Float32Array(n),peak=new Float32Array(n)
+  for(let i=0;i<n;i++){
+   const x=p.getX(i),y=p.getY(i),[delay,blend]=sample(x,y)
+   lag[i]=delay
+   width[i]=3.9/(1+3.6*blend)
+   peak[i]=1/(1+.97*blend)
+   // A little depth at the perimeter, including the curved tank heads.
+   let edge=Math.abs(x)/radius
+   if(m===mouth)edge=Math.hypot(x,y)/radius
+   if(m===bulk){
+    edge=Math.hypot(edge,Math.max(0,Math.abs(y)-.97)/.358)
+    if(x>.38)edge=Math.min(edge,Math.hypot((x-.68)/.25,(y+.12)/.144))
+    if(y>.89)edge=Math.min(edge,Math.hypot(x/.143,(y-1.263)/.21))
+   }
+   uv.setY(i,1-sat(edge))
+  }
+  return f=>{
+   for(let i=0;i<n;i++){
+    // A periodic temperature rise broadens and weakens with mixing.
+    const heat=peak[i]*Math.exp(width[i]*(Math.cos(tau*(f-lag[i]))-1))
+    uv.setX(i,heat)
+   }
+   uv.needsUpdate=true
+  }
+ }
+ const fields=[field(inlet,(_,d)=>[.105+.085*d/.958,0],.144),
+               field(mouth,()=>[.19,0],.144),
+               field(bulk,mixing,.734),
+               field(outlet,(_,d)=>[.58+.063*d/.506,1],.143)]
+ return f=>{for(const paint of fields)paint(f)}
+}
+
 export function buffer(){
- const {root,section,ring,sleeve,shaft,drum,face,conduit,block,stream}=kit()
+ const {root,section,ring,sleeve,shaft,drum,face,conduit,block,stream,mesh}=kit()
  const r=.806,h=.987,head=.364,rr=.734,profile=dome(r,h,head)
  section('shell',profile,.072,steel,aluminum,1.23,0x6c808e,46)
  for(const y of [-h,h]){
@@ -190,9 +269,15 @@ export function buffer(){
  shaft('drain',[0,-1.479,.065],[0,-1.479,.139],.038,steel)
  block('drain',[.118,-1.479,.156],[.319,.041,.045],red,.008)
  drum('drain',-1.539,.074,.049,gun,10)
- const volume=face('bulk',profile.map(([x,y])=>[x*rr/r,y*.983]),0xc77543,.022)
- const inlet=conduit('inlet',[1.60,-.12,.317],[.642,-.12,.317],.184,.04,red)
- const outlet=conduit('outlet',[0,1.263,.041],[0,1.769,.041],.183,.04,red)
+ const liquid=profile.map(([x,y])=>[x*rr/r,y*.983])
+ liquid.splice(15,0,...seq(35,i=>[rr,h*.983*((i+1)/18-1)]))
+ const volume=face('bulk',liquid,0xffffff,.022)
+ const inlet=conduit('inlet',[1.60,-.12,.317],[.642,-.12,.317],.184,.04,red,0xffffff,10)
+ const outlet=conduit('outlet',[0,1.263,.041],[0,1.769,.041],.183,.04,red,0xffffff,6)
+ // Expose coolant across the inside of the nozzle when the view is oblique.
+ const mouth=mesh('inlet',new T.CircleGeometry(.144,24,pi/2,pi),0xffffff,[.642,-.12,.317])
+ mouth.rotation.y=-pi/2
+ const temperature=bufferTemperature(inlet,mouth,volume.m,outlet)
  for(const x of [1.18,1.264])sleeve('inlet',x,-.12,.317,.231,.066,steel,aluminum,1.315)
  ring('outlet',1.517,.218,.075,gun,steel)
  // A short inlet deflector directs the jet into the lower volume.
@@ -202,24 +287,20 @@ export function buffer(){
  const inflow=[],loops=[],outflow=[]
  for(let j=-1;j<=1;j++){
   const s=j*.062,z=.374+.012*j
-  inflow.push(stream('inlet',[[1.633,-.12+s,z],[.697,-.12+s,z],[.391,-.163+s,.213],[.141+s,-.38,.17],[-.116+s*2,-.68,.15],[-.294+s,-.758,.142]],10,.019,0xfff1d6,2.28))
-  outflow.push(stream('outlet',[[-.376+s,.461,z],[-.343+s,.835,z],[-.209+s,1.087,z],[s,1.27,z],[s,1.784,z]],7,.019,0xfff7e3,2.05))
+  inflow.push(stream('inlet',[[1.633,-.12+s,z],[.697,-.12+s,z],[.391,-.163+s,.213],[.141+s,-.38,.17],[-.116+s*2,-.68,.15],[-.294+s,-.758,.142]],7,.019,0xfff5e4,2.28))
+  outflow.push(stream('outlet',[[-.376+s,.461,.152],[-.343+s,.835,.152],[-.209+s,1.087,.151],[s,1.27,.146],[s,1.784,.122]],5,.019,0xfff7e3,2.05))
  }
- for(let j=0;j<6;j++){
-  const dx=j*.053
-  loops.push(stream('bulk',[[.158+dx,-.393,.14],[.132+dx,-.789-dx,.145],[-.321,-.817-dx,.146],[-.354-dx,-.499,.142],[-.267-dx,.036,.14],[-.211-dx,.43+dx,.134],[.048,.744+dx,.137],[.308+dx,.588,.143],[.189+dx,.312,.14],[-.092,.092,.136]],12,.013+j%3*.002,j%2?0xffdead:0xffefc7,1.84))
+ for(let j=0;j<4;j++){
+  const dx=j*.088
+  loops.push(stream('bulk',[[.158+dx,-.393,.14],[.132+dx,-.789-dx,.145],[-.321,-.817-dx,.146],[-.354-dx,-.499,.142],[-.267-dx,.036,.14],[-.211-dx,.43+dx,.134],[.048,.744+dx,.137],[.308+dx,.588,.143],[.189+dx,.312,.14],[-.092,.092,.136]],10,.015,j%2?0xffdead:0xffefc7,1.84))
  }
- const amber=new T.Color(0xffb044),base=new T.Color(0xc37b4d),warm=new T.Color(0xe35a2d),mixed=new T.Color(0xd17143)
  function update(f){
-  const load=pulse(.18,.24,.48,.58,f),stored=pulse(.246,.56,.593,.985,f)
-  inlet.material.color.copy(base).lerp(warm,load)
-  outlet.material.color.copy(base).lerp(mixed,stored)
-  volume.m.material.color.copy(base).lerp(mixed,stored)
-  for(const m of root.children)if(m.userData.id==='inlet'&&m.material.isMeshBasicMaterial)m.material.color.set(0xffefd6).lerp(amber,load)
+  temperature(f)
   inflow.forEach((fn,i)=>fn(f*5+i*.075))
   outflow.forEach((fn,i)=>fn(f*5+i*.041))
   loops.forEach((fn,i)=>fn(f*2+i*.118,.12))
  }
+ update(0)
  return {root,span:4.01,yaw:.173,el:.128,period:15,update}
 }
 

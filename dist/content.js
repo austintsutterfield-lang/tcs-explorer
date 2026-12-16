@@ -11,8 +11,8 @@ const entries = {
  ],
  cdusupply:[
  'This header collects cooled liquid from both CDUs.',
- 'Coolant rises from each heat exchanger. The two streams meet at the tee and flow down to the rack supply main.',
- 'Straight risers keep the paths short. The main steps down between the headers so it can cross under the warm return.'
+ 'Coolant rises from each heat exchanger. The two streams meet at the tee and flow straight into the rack supply main.',
+ 'Keeping the header level with the supply main eliminates two bends. The warm return passes above it, leaving room for the supply branches to cross underneath.'
  ],
  cdureturn:[
  'The return header divides flow from the buffer tank between the two CDUs.',

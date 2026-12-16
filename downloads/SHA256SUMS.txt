@@ -1,2 +1,2 @@
-260fdc7daec60d1427def24553d16976dbefc01f890c013abfd0eae5824545f2  TCS-Explorer-Windows-x64.zip
-6e9e2141871ecf1719f116d2f5d7c96a612716a6a551e1aeaadc1d55923b9362  TCS-Explorer.html
+f5650a603334389fc6922fc4129c8bfa4dbf48c3206dd2661fcefa8091bab04e  TCS-Explorer-Windows-x64.zip
+e6da57d77f54493a37dab610c7725d2e303aa7d58c4dbbff5a7c500c8a2a2665  TCS-Explorer.html

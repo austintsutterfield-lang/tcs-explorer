@@ -218,8 +218,8 @@ const headerR=.146,riserR=.119,cduR=.060,rackR=.064,manifoldR=.043
 const trainZ=[1.82,-1.82]
 // The far-end crossover is shut at design demand.
 part('supply','TCS-S','Supply header',[-.23,yS,zS],12.43,-.22,1.055)
-// Drop the rack main between the two collectors, clear of the return.
-pipe([[sx,yR,zS],[cduX,yR,zS],[cduX,yS,zS],[5.54,yS,zS]],headerR,blue,true,.216,'supply')
+// The supply main leaves the collector on the same centreline, beneath the return.
+pipe([[sx,yS,zS],[5.54,yS,zS]],headerR,blue,true,.216,'supply')
 for(const x of [-4.76,-3.04,-.02,2.47,5.03])coupling(V(x,yS,zS),X,headerR,x<0||x>5)
 // The combined rack flow enters the separator on the straight high return.
 // Only the far end of the rack header becomes stagnant with the bypass closed.
@@ -315,12 +315,12 @@ for(const [i,z] of trainZ.entries()){
    coupling(V(px,2.88,z),Y,riserR,true)
  }
  part('train'+k,'TRAIN '+k,'CDU train '+k,[-5.45,3.89,z],4.58,i?-2.71:-.45,.36,'train')
- for(const [px,c] of [[rx,hot],[sx,blue]]){
+ for(const [px,c,top] of [[rx,hot,yR],[sx,blue,yS]]){
    layer=c===blue?'feed':'inlet'
-   const vertical=[[px,roof,z],[px,yR,z]]
+   const vertical=[[px,roof,z],[px,top,z]]
    pipe(c===blue?vertical:vertical.reverse(),riserR,c)
-   for(const h of [3.51,4.89])coupling(V(px,h,z),Y,riserR,true)
-   drum(px,yR-.154,z,.133,.107,c)
+   for(const h of [3.51,top-.39])coupling(V(px,h,z),Y,riserR,true)
+   drum(px,top-.154,z,.133,.107,c)
  }
  layer='feed'
  collar(V(sx,3.21,z),Y,.149,.128,graph)
@@ -334,27 +334,27 @@ for(const [i,z] of trainZ.entries()){
 part('cdureturn','CDU-R','CDU return header',[-4.52,4.05,.31],6.29,-.97,.384)
 pipe([[BT,2.567,stationZ],[BT,yR,stationZ],[rx,yR,stationZ]],.146,hot,true,.28)
 // Matched transverse manifolds. Only the return extends to the expansion tank.
-function collector(px,junction,c){
+function collector(px,y,junction,c){
  for(const z of trainZ){
-   const leg=[[px,yR,junction],[px,yR,z]]
+   const leg=[[px,y,junction],[px,y,z]]
    pipe(c===blue?leg.reverse():leg,headerR,c)
-   collar(V(px,yR,z),Z,.157,.268,c)
-   pipe([[px,yR,z],[px,yR,z<0?-2.15:endZ]],headerR,c,false)
+   collar(V(px,y,z),Z,.157,.268,c)
+   pipe([[px,y,z],[px,y,z<0?-2.15:endZ]],headerR,c,false)
  }
- collar(V(px,yR,junction),Z,.157,.321,c)
- collar(V(px,yR,-2.15),Z,.162,.066,graph)
- for(const z of [-1.26,.973,2.198])coupling(V(px,yR,z),Z,headerR,true)
+ collar(V(px,y,junction),Z,.157,.321,c)
+ collar(V(px,y,-2.15),Z,.162,.066,graph)
+ for(const z of [-1.26,.973,2.198])coupling(V(px,y,z),Z,headerR,true)
 }
-collector(rx,stationZ,hot)
+collector(rx,yR,stationZ,hot)
 for(const h of [2.865,4.762])coupling(V(BT,h,stationZ),Y,.146,true)
 coupling(V(-3.61,yR,stationZ),X,.146)
 vent('vent-c','AV-04',rx,yR+.109,-2.02)
 parts['vent-c'].header='cdureturn'
 parts['vent-c'].yaw=-2.30
-part('cdusupply','CDU-S','CDU supply header',[sx,4.05,-.04],6.29,-1.04,.384)
-collector(sx,zS,blue)
-collar(V(sx,yR,endZ),Z,.162,.066,graph)
-vent('vent-cs','AV-05',sx,yR+.109,-2.02)
+part('cdusupply','CDU-S','CDU supply header',[sx,(roof+yS)/2+.1,-.04],6.29,-1.04,.384)
+collector(sx,yS,zS,blue)
+collar(V(sx,yS,endZ),Z,.162,.066,graph)
+vent('vent-cs','AV-05',sx,yS+.109,-2.02)
 parts['vent-cs'].header='cdusupply'
 parts['vent-cs'].yaw=-2.30
 part('buffer','BT-01','Buffer tank',[BT,1.42,stationZ],4.38,.44,.242)
