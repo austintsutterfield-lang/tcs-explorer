@@ -1,3 +1,4 @@
+import {commissioning} from './commissioning.js'
 import {flight,ease,panelChange} from './travel.js'
 import * as T from './three.js'
 import {projectArrows,paintArrows} from './arrows.js'
@@ -259,6 +260,7 @@ function advanceDemand(dt){
  }else if(!dirty)request(false)
 }
 function tick(t){
+ if(document.body.classList.contains('training')){last=0;requestAnimationFrame(tick);return}
  const dt=last?Math.max(0,Math.min(.09,(t-last)/1000)):0
  last=t
  if(animation)advance(t)
@@ -786,6 +788,7 @@ stage.addEventListener('wheel',e=>{
  zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-320,320)*.0014),e.clientX,e.clientY)
 },{passive:false})
 document.addEventListener('keydown',e=>{
+ if(document.body.classList.contains('training'))return
  if(e.ctrlKey||e.metaKey||e.altKey)return
  if(e.key==='Escape'){if(menu){toggleMenu(false);$('list').focus()}else if(cut)closeSection();else if(isolated)$('isolate').click();else if(parts[chosen]?.kind==='rrope')select('rack'+chosen.slice(-2),true);else if(rackOpen)select(chosen);else if(unit)select('cdu'+unit,!!parts[chosen].unit);else select('')}
  else if(e.key==='p'||e.key==='P')toggleMenu(!menu)
@@ -805,3 +808,5 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{last=0})
 window.addEventListener('resize',resize)
 sceneState();resize();play(playing);tick(performance.now())
+
+commissioning(resize)

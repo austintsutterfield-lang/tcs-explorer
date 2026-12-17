@@ -32,3 +32,4 @@ assert.deepEqual(Object.keys(platePoints).sort(),Object.keys(guides.plate.parts)
 assert.equal(typeof coldPlate,'function')
 assert(!/\b(?:src|href)="(?!data:)/i.test(html))
 console.log('All modules, offline assets, notices and cutaway markers passed.')
+import './commissioning-test.mjs'

@@ -1,3 +1,15 @@
+# TCS Explorer · Commissioning walkthrough
+
+Open the [offline training edition](downloads/TCS-Commissioning.html?raw=true) in a current browser, or serve the editable site locally from `dist/`. This branch opens in **Commissioning**. Choose **Equipment** to use the existing Explorer and **Commissioning** to resume the guide. The original public site and previous Windows release are separate.
+
+The 13-stage walkthrough follows a fabricated 316L spool from factory acceptance through two field test boundaries, an eight-branch temporary flushing loop, stainless treatment, sampling, CDU tie-ins and startup review. Try the fault comparison in each view, the branch selector at stage 4, the treated and untreated surfaces at stages 5 and 7, and the two CDU circuits at stage 12. Use the stage menu or arrow keys to navigate. The signoff and lab records are fictional and stay in memory.
+
+This is a teaching model. The approved project inspection and test plan, applicable code edition, equipment ratings and OEM procedures govern actual work. No default test pressure, hold time or chemical recipe is supplied. The simulation assumptions and references are available in the guide.
+
+Run `npm test` to build the portable training file and check the modules and engineering examples. The generated page is `build/TCS-Explorer.html`. The original release instructions below describe the base Explorer.
+
+---
+
 # TCS Explorer
 
 An interactive 3D model of a technology cooling system. Follow coolant from two CDUs to eight racks and back. Open equipment to inspect the flow paths, isolate a rack in the demonstration, or separate a processor and cold plate to see how heat enters the coolant.
@@ -72,3 +84,4 @@ The desktop host loads a local file using WebView2. It runs as the current user 
 4. On a Windows x64 computer with WebView2, extract into a folder with spaces and test launch, resize, pause, resume and exit while offline.
 
 Three.js and IBM Plex Sans notices are in `dist/THREE-LICENSE.txt` and `dist/fonts/OFL.txt`. The Windows ZIP includes the Microsoft WebView2 redistribution notices in `Licenses/`.
+

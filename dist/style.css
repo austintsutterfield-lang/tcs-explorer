@@ -466,3 +466,206 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
  #pins .pin.panel-device:before{width:15px;height:15px;background-size:8px 1.6px,1.6px 8px}
  #pins .pin.panel-device.current:before{background-size:8px 1.6px,0 0}
 }
+
+/* Commissioning guide */
+body.training main{visibility:hidden;pointer-events:none}
+#cxResume{position:absolute;z-index:4;right:20px;top:20px;padding:10px 17px;color:white;background:#075f5c;font-weight:700;box-shadow:var(--lift)}
+#panel:not([hidden])~#cxResume,#menu:not([hidden])~#cxResume{display:none}
+#cx{
+ --navy:#102f44;--bluegrey:#526c7c;--accent:#006f67;--edge:#d8e4e9;--soft:#e9f5f3;
+ --gap:clamp(21px,2.55vw,46px);--wide:clamp(392px,33.4vw,535px);
+ position:absolute;inset:0;display:grid;grid-template-rows:72px minmax(0,1fr) 85px;color:var(--navy);
+ background:#fff;line-height:1.45;font-variant-numeric:tabular-nums
+}
+#cx :is(button,input,select,summary,a):focus-visible,#cxResume:focus-visible{outline:3px solid #2c87b0;outline-offset:1px}
+#cx :is(button,select){font-size:14px;line-height:1.28;font-weight:700;border-radius:9px;color:var(--navy);min-height:37px}
+#cx button:disabled{cursor:default;opacity:.38}
+#cx button svg{width:18px;height:18px;flex:none;stroke-width:1.9}
+#cx .cxTop,#cx .cxFooter,#cx .cxRail,#cx .cxRow,#cx .cxDialogTitle,#cx .cxSave,#cx .cxHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#cx .cxTop{display:grid;grid-template-columns:1fr auto 1fr;padding:0 var(--gap);border-bottom:1px solid var(--edge)}
+#cx .cxBrand,#cx .cxSettings,#cx .cxModes,#cx .cxSubject,#cx .cxTools,#cx .cxChoice,#cx .cxDots{display:flex;align-items:center}
+#cx .cxBrand{gap:11px;font-size:21px;letter-spacing:-.55px;font-weight:700}
+#cx .cxBrand svg{width:36px;height:36px}
+#cx .cxModes,#cx .cxChoice{background:#edf3f5;padding:4px;gap:3px;border-radius:12px}
+#cx .cxModes button{padding:6px 19px;min-height:34px;color:#516878}
+#cx .cxModes .isActive,#cx .cxChoice [aria-pressed=true]{color:#00645e;background:white;box-shadow:0 1px 4px #16364925}
+#cx .cxSettings{justify-content:flex-end;gap:8px}
+#cx .cxSettings button,#cx .cxRail button{color:#435d70;font-size:14px}
+#cx .cxWork{display:grid;grid-template-columns:minmax(0,1fr) var(--wide);min-height:0}
+#cx .cxScene{position:relative;isolation:isolate;min-width:0;min-height:0;overflow:hidden;background:
+ radial-gradient(ellipse at 51% 46%,#fff 1%,#f2f7fa 56%,#e8f0f4)}
+#cx .cxScene:before{content:"";position:absolute;inset:0;background:radial-gradient(#97adbc55 .75px,transparent 1px) 0 0/23px 23px;mask-image:radial-gradient(ellipse,#0001,#000a);pointer-events:none}
+#cx .cxHead{position:absolute;z-index:2;top:clamp(15px,3vh,34px);left:var(--gap);right:var(--gap)}
+#cx .cxSubject{gap:10px;font-size:15px;color:#355469;font-weight:700}
+#cx .cxSubject b{width:8px;height:8px;border-radius:50%;background:#13897f;box-shadow:0 0 0 4px #13897f18;margin-left:4px}
+#cx .cxChoice{background:#e3ecf0}
+#cx .cxChoice button{color:#4c6474;flex:1;padding:5px 12px;font-size:13.5px;min-height:32px;white-space:nowrap}
+#cx .cxChoice [data-cx=condition-fault][aria-pressed=true]{color:#a14219;background:#fff8ef}
+#cx .cxStage{position:absolute;inset:76px 0 89px;cursor:grab;touch-action:none;user-select:none}
+#cx .cxStage.moving{cursor:grabbing}
+#cx .cxStage canvas{filter:drop-shadow(0 6px 3px #14385210)}
+#cx .cxShadow{position:absolute;left:50%;transform:translate(-50%,-50%);background:radial-gradient(ellipse,#27526831,transparent 68%);filter:blur(7px);pointer-events:none}
+#cx .cxTags{position:absolute;inset:0;pointer-events:none}
+#cx .cxTags div{position:absolute;background:#ffffffed;border:1px solid #c5d8df;border-radius:8px;color:#234457;line-height:18px;padding:7px 12px;font-size:13px;font-weight:700;box-shadow:0 3px 10px #17354809;white-space:nowrap}
+#cx .cxTags i{position:absolute;height:1px;transform-origin:left center;background:#668f9f}
+#cx .cxTags i:after{content:"";position:absolute;right:-4px;top:-5px;width:7px;height:7px;border:2px solid white;border-radius:50%;background:#00877f;box-shadow:0 0 0 1px #10605c78}
+#cx .cxTools{position:absolute;z-index:2;left:50%;transform:translateX(-50%);bottom:clamp(14px,3.2vh,36px);background:#fffffff5;border:1px solid #d0dfe6;padding:5px;gap:2px;border-radius:14px;box-shadow:0 3px 6px #1c455709,0 10px 26px #1b405615}
+#cx .cxTools i{height:21px;margin:0 3px;width:1px;background:#d5e1e7}
+#cx .tool{width:38px;padding:0;color:#32536a}
+#cx .tool[aria-pressed=false]{color:#8da0a9}
+#cx .cxTools button:first-child{color:var(--accent);background:#e8f5f3}
+#cx .cxTools button:first-child svg{stroke-width:2.7}
+#cx .cxAside{border-left:1px solid var(--edge);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+#cx .cxRail{padding:clamp(17px,3vh,42px) calc(var(--gap) - 8px) 0 var(--gap);gap:4px}
+#cx .cxRail span,#cx .cxRecord small{font-weight:700;font-size:12px;letter-spacing:1px;color:var(--accent);text-transform:uppercase;white-space:pre}
+#cx .cxRail button{font-size:13px;padding:5px 8px}
+#cx .cxRead{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b7cbd4 transparent;padding:15px var(--gap) 38px}
+#cx h1,#cx h2,#cx h3,#cx p{margin:0}
+#cx h1{font-size:clamp(29px,2.3vw,39px);letter-spacing:-.036em;line-height:1.13;outline:none;text-wrap:balance;margin-bottom:15px}
+#cx h3{font-size:16px;letter-spacing:-.2px;display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#cx p{font-size:clamp(15px,1.13vw,18px);line-height:1.55;color:#3b5668}
+#cx .cxNote{background:#edf7f5;border:1px solid #d3ebe7;border-radius:13px;padding:17px 18px;margin:21px 0 22px}
+#cx .cxNote h3{color:#056760}
+#cx .cxNote h3 svg{stroke-width:2;flex:none}
+#cx .cxNote p,#cx .cxBasis p,#cx details p{font-size:clamp(14px,1.06vw,16px)}
+#cx .cxNote.warn{background:#fff5ea;border-color:#f7dcc5}
+#cx .warn h3{color:#a84b23}
+#cx .cxBasis{margin:10px 0 18px}
+#cx .cxLink{color:var(--accent);padding:6px 0;gap:6px;font-size:14px;justify-content:flex-start;margin:5px 0}
+#cx .cxLink svg:last-child{width:15px}
+#cx details{border-top:1px solid var(--edge);margin-top:14px}
+#cx summary{font-weight:700;font-size:15px;cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:16px 0}
+#cx summary::-webkit-details-marker{display:none}
+#cx details[open] summary svg{transform:rotate(-180deg)}
+#cx details[open]>div{padding-bottom:8px}
+#cx details p+p{margin-top:10px}
+#cx .cxGrid,#cx .cxFields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:7px 0 16px}
+#cx .cxGrid button,#cx .cxAction,#cx .navButton{border:1px solid #cbdbe3;padding:9px 10px}
+#cx .cxAction{color:var(--accent);width:100%;margin:12px 0;background:#f4fbfa;border-color:#b4d8d4}
+#cx .selected{background:#e8f5f2;color:#00675f;border-color:#8cc3bc!important}
+#cx .cxRow label{font-size:15px;font-weight:700}
+#cx select,#cx input{border:1px solid #c4d5dc;background:#fff;padding:8px 12px}
+#cx .cxMetrics{display:flex;justify-content:space-between;gap:6px;margin:17px 0 10px;flex-wrap:wrap}
+#cx .cxMetrics div,#cx .small,#cx .cxPlot small,#cx .cxRecord p{font-size:13px;color:#526a7a}
+#cx .cxMetrics b{color:var(--navy);display:block;font-size:clamp(15px,1.15vw,18px);margin-top:3px}
+#cx table{width:100%;text-align:right;border-collapse:collapse;font-size:14px;margin:12px 0}
+#cx th:first-child,#cx td:first-child{text-align:left}
+#cx td,#cx th{padding:5px;border-bottom:1px solid var(--edge)}
+#cx .cxPlot,#cx .cxRecord{padding:14px 16px;background:#f5f8fa;border-radius:12px;margin:12px 0}
+#cx .cxPlot>div{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+#cx .cxPlot b{font-size:19px}
+#cx .cxPlot>svg{width:100%;height:54px;margin:6px 0;color:#91aab7}
+#cx .cxRecord b{display:block;margin:6px 0}
+#cx .cxRecord p+p{margin-top:10px}
+#cx .cxFooter{padding:0 var(--gap);border-top:1px solid var(--edge);position:relative}
+#cx .navButton,#cx .solid{min-width:132px;min-height:43px;font-size:15px;gap:10px;padding:10px 16px}
+#cx .solid{background:var(--accent);border:1px solid #00635b;color:white;box-shadow:0 2px 4px #16473614}
+#cx .cxDots{width:min(64%,930px);justify-content:space-between;position:relative;isolation:isolate}
+#cx .cxDots:before{content:"";height:1px;background:#ccdbe2;position:absolute;left:0;right:0;z-index:-1}
+#cx .dot{font-size:13px;width:34px;min-height:34px;border:1px solid #d2dfe6;background:white;border-radius:50%;padding:0;color:#536c7e}
+#cx .dot.past{background:#e4f4f1;color:var(--accent);border-color:#c0e2dc}
+#cx .dot[aria-current=step]{background:var(--accent);color:white;border-color:var(--accent);box-shadow:0 0 0 4px #def1ed}
+#cx .cxCompact{display:none}
+#cx .cxModal{color:var(--navy);width:min(530px,94vw);max-height:88dvh;overflow:hidden;border:1px solid var(--edge);border-radius:18px;padding:0;box-shadow:0 18px 80px #0322394d}
+#cx .cxModal[open]{display:flex;flex-direction:column}
+#cx .cxModal::backdrop{background:#122d40a1;backdrop-filter:blur(4px)}
+#cx .cxDialogTitle{padding:16px 20px 14px 26px;border-bottom:1px solid var(--edge)}
+#cx h2{font-size:22px;letter-spacing:-.5px}
+#cx .cxDialogBody{overflow-y:auto;padding:14px 25px 12px}
+#cx .cxDialogBody p{font-size:14px;margin:4px 0 11px}
+#cx .cxDialogBody a{display:block;color:#415e70;font-size:14px;text-decoration:none;border-top:1px solid var(--edge);padding:11px 0}
+#cx .cxDialogBody a b{display:block;color:var(--accent);font-size:15px;margin-bottom:2px}
+#cx .cxStageLink{height:42px;width:100%;justify-content:flex-start;gap:15px;text-align:left}
+#cx .cxStageLink span{color:#577183;font-weight:400}
+#cx .cxStageLink svg{margin-left:auto;width:16px}
+#cx .cxFields label{font-size:13px;font-weight:700}
+#cx .cxFields input{display:block;width:100%;margin-top:5px;font:inherit;font-weight:400;color:var(--navy);border-radius:7px}
+#cx .cxSave{background:#fff;padding:14px 0 5px;border-top:1px solid var(--edge);position:sticky;bottom:-12px}
+#cx .cxSave button{font-size:14px}
+@media (hover:hover){
+ #cx button:not(:disabled):hover{color:#005e58;background:#dff1ee}
+ #cx .solid:hover,#cx .dot[aria-current=step]:hover{background:#005850!important;color:white!important}
+ #cx summary:hover,#cx .cxDialogBody a:hover b{color:var(--accent);text-decoration:underline}
+}
+@media(max-height:780px){
+ #cx{grid-template-rows:60px minmax(0,1fr) 68px}
+ #cx .cxRail{padding-top:13px}
+ #cx .cxRead{padding-top:9px}
+ #cx .cxNote{margin:16px 0;padding:13px 15px}
+ #cx .cxStage{inset:63px 0 74px}
+ #cx .cxTools{bottom:13px;padding:3px}
+ #cx .cxHead{top:14px}
+}
+@media(max-width:1080px){
+ #cx{--wide:360px;--gap:22px}
+ #cx .cxSettings span{display:none}
+ #cx .cxDots{width:59%}
+ #cx .dot{width:29px;min-height:29px;font-size:12px}
+ #cx .cxSubject{font-size:13px}
+ #cx .cxChoice button{font-size:12px;padding:6px 8px}
+}
+@media(max-width:890px){
+ #cx .cxDots{display:none}
+ #cx .cxCompact{display:flex}
+ #cx .cxBrand{font-size:17px;gap:6px}
+ #cx .cxBrand svg{width:28px}
+ #cx .cxSubject{display:none}
+ #cx .cxHead{justify-content:center}
+ #cx .cxTags div{font-size:11.5px;padding:4px 7px;line-height:16px}
+}
+@media(max-width:760px) and (min-height:501px){
+ #cx{--gap:18px;grid-template-rows:55px minmax(0,1fr) 63px}
+ #cx .cxTop{padding:0 11px;gap:6px;grid-template-columns:1fr auto auto}
+ #cx .cxBrand{font-size:0}
+ #cx .cxBrand svg{width:31px}
+ #cx .cxSettings{gap:0}
+ #cx .cxSettings button{padding:5px 8px}
+ #cx .cxModes{padding:3px;gap:0}
+ #cx .cxModes button{padding:4px 10px;min-height:32px;font-size:13px}
+ #cx .cxWork{grid-template-columns:1fr;grid-template-rows:46% minmax(0,1fr)}
+ #cx .cxStage{inset:45px 0 48px}
+ #cx .cxTools{bottom:6px;padding:2px}
+ #cx .tool{width:34px;min-height:31px}
+ #cx .cxTools i{height:15px}
+ #cx .cxTools button svg{width:16px}
+ #cx .cxHead{top:6px}
+ #cx .cxChoice{padding:3px}
+ #cx .cxChoice button{min-height:27px;padding:3px 12px;font-size:12.5px}
+ #cx .cxAside{border:0;border-top:1px solid var(--edge)}
+ #cx .cxRail{padding-top:4px}
+ #cx .cxRail span{font-size:11px}
+ #cx .cxRead{padding-top:5px;padding-bottom:20px}
+ #cx h1{font-size:26px;margin-bottom:9px}
+ #cx p,#cx .cxNote p{font-size:14.5px;line-height:1.43}
+ #cx .cxNote{padding:11px 13px;margin:13px 0}
+ #cx .navButton{min-width:0;min-height:39px;font-size:14px;gap:6px;padding:7px 10px}
+ #cx .cxFooter{gap:0;padding:0 11px}
+ #cx .cxCompact{padding:6px}
+ #cxResume{font-size:13px;top:10px;right:10px}
+}
+@media(max-height:500px){
+ #cx{--wide:min(43%,350px);--gap:14px;grid-template-rows:47px minmax(0,1fr) 50px}
+ #cx .cxModes button{font-size:12px;padding:3px 10px;min-height:26px}
+ #cx .cxTop{gap:2px}
+ #cx .cxBrand{font-size:0}
+ #cx .cxHead{top:5px;justify-content:center}
+ #cx .cxSubject{display:none}
+ #cx .cxStage{inset:40px 0 45px}
+ #cx .cxTools{bottom:5px;padding:1px}
+ #cx .tool,#cx .cxChoice button{min-height:29px;width:auto}
+ #cx .cxRail{padding-top:2px}
+ #cx .cxRail span{font-size:10px}
+ #cx h1{font-size:23px}
+ #cx .cxRead{padding-top:1px}
+ #cx .navButton{min-height:34px;padding:4px 8px}
+ #cx .cxNote p,#cx p{font-size:14px}
+}
+@media(max-width:370px){
+ #cx .cxModes button{font-size:11.5px;padding:4px 7px}
+ #cx .cxBrand svg{width:25px}
+ #cx .cxSettings button{padding:4px}
+ #cx .cxRail span{font-size:10px}
+ #cx .cxFooter button{font-size:12px;padding:6px}
+}
+@media(prefers-reduced-motion:reduce){#cx *{transition:none!important}}
+
