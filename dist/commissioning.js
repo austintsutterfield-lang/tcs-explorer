@@ -25,8 +25,15 @@ const choice=(id,values,value)=>`<div class="cxChoice">${values.map(([key,title]
 function fresh(page){
  const {step,lineup}=stages[page-1]
  return {page,step,lineup,fault:false,branch:0,filter:'clean',sample:step===9,sampleID:'PG25-009',
-   compare:false,primary:step===12,tie:'animate',whole:false,leak:'clamp',phase:'test',impact:'',auto:true}
+   compare:false,debris:false,tie:'animate',whole:false,leak:'clamp',phase:'test',impact:''}
 }
+// Labels show the five work phases. Each section contains a direct
+// navigation target for every demonstration in that phase.
+const phases=[['Pressure tests',1,3],['Cleaning',4,7],['Fill & sample',8,10],['Verification',11,12],['Startup & load',13,14]]
+const sequence=phases.map(([name,first,last])=>{
+ const segment=stages.slice(first-1,last).map(({title},i)=>action('go-'+(first+i),'<i></i>','cxStop',`aria-label="Stage ${first+i} · ${title}" title="${title}"`)).join('')
+ return `<div class="cxSection" data-start="${first}" data-end="${last}"><span>${name}</span><div>${segment}</div></div>`
+}).join('')
 const configGroups=[
  ['Pressure tests',[
   ['airTest','Pneumatic FAT · psig',.01,10000],['airHold','FAT hold · min',.01,10000],
@@ -43,12 +50,12 @@ export function commissioning(resizeEquipment){
  <div class="cxWork">
  <div class="cxScene"><div class="cxHead"></div>
  <div class="cxStage" role="group" aria-label="3D demonstration"><div class="cxShadow"></div><canvas></canvas><div class="cxTags"></div></div>
- <div class="cxLegend" role="group" aria-label="Zoom to a component"></div><div class="cxTools">${tool('motion','pause','Pause animation')}${tool('replay','replay','Replay animation')}<i></i>${tool('out','minus','Zoom out')}${tool('in','plus','Zoom in')}${tool('fit','fit','Fit to view')}<i></i>${tool('tags','tags','Toggle labels')}</div>
+ <div class="cxLegend" role="group" aria-label="Zoom to a component"></div><div class="cxTools">${tool('motion','pause','Pause animation')}<i></i>${tool('out','minus','Zoom out')}${tool('in','plus','Zoom in')}${tool('fit','fit','Fit to view')}<i></i>${tool('tags','tags','Toggle numbered markers')}</div>
  </div>
  <aside class="cxAside"><div class="cxRail"><span></span>${action('stages',icon('list')+'All stages')}</div><div class="cxRead"></div></aside>
  </div>
  <div class="cxFooter">${action('prev',icon('left')+'Previous','navButton')}
- <div class="cxDots" role="group" aria-label="Walkthrough stages">${stages.map(({title},i)=>action('go-'+(i+1),pad(i+1),'dot',`title="${title}" aria-label="Stage ${i+1} · ${title}"`)).join('')}</div>
+ <div role="navigation" class="cxSequence" aria-label="Walkthrough phases">${sequence}</div>
  ${action('stages','','cxCompact')}${action('next','Next stage'+icon('right'),'navButton solid')}</div>
  <dialog class="cxModal" aria-labelledby="cxModalTitle"></dialog>`
  const read=q('.cxRead'),dialog=q('dialog'),stage=q('.cxStage')
@@ -62,24 +69,18 @@ export function commissioning(resizeEquipment){
  function cue(t){
   const s=state
   if(s.lineup==='open')return t<4?'Opening the branch valves and bypass':'Manual open · flow paths connected'
-  if(s.lineup==='restore')return t<4?'Clearing the manual overrides':'Operating lineup · bypass in auto'
+  if(s.lineup==='restore')return t<3?'Energy valves returning to automatic control':t<4?'Releasing the end bypass':'Automatic control · valves modulating'
+  if(s.debris)return t<2?'Water lifts loose debris':t<6?'Flow carries chips toward the screen':'Debris collects on the return screen'
+  if(s.step===13)return ['Reviewing the approved profile','Setting supply temperature','Setting differential pressure','Enabling CDU A','Enabling CDU B','Both CDUs running'][Math.min(5,Math.floor(t/2))]
+  if(s.step===14)return t<2?'Circulating through both banks':t<6?'Adding heat to both rows':t<9?'Holding the test load':'Reducing the heat load'
   if(s.step===1)return t<3?'Air compressor connected':t<3.5?'Test section isolated':t<4.5?'Relieving pressure on the hose side':t<5?'Hose side verified at zero':t<6?'Removing the air hose':'Hose removed · gauge remains on test'
   if(s.step===6)return s.compare?'Teal shows the enlarged passive film':t<4?'Recovering spent cleaner from the pod':t<6.55?'Rinsing the headers and branches':t<8?'Draining the rinse water':t<9.8?'Refilling the drained loop':t<12?'Adding passivation chemicals':'Circulating the passivation solution'
   if(s.step===9)return s.compare?'':t>=4?'A1 · PG25-009 collected':t<1?'Positioning the bottle':'Drawing PG25 from the branch isolation valve'
   if(s.step===10)return s.tie==='before'||s.tie==='animate'&&t<.5?'U-bend installed · CDU disconnected':s.tie==='after'||t>=6?'Supply and return connected':t<2.65?'Removing the U-bend':t<3.5?'Removing the nozzle covers':'Fitting the two permanent pipes'
-  if(s.step===12&&!s.fault){
-   if(t<11)return (s.primary?'1 of 2 · Primary':'2 of 2 · Secondary')+(t<3?' pressure rising':' pressure hold')
-   if(s.primary)return s.auto&&view.running?'Primary hold complete · secondary up next':'Primary hold complete'
-   return s.playedPrimary?'Both holds complete':'Secondary hold complete'
-  }
   if(s.step===11)return t<3?'Drawing PG25 from the tote':s.fault?'Air pocket at the high point':t<7?'Venting at the high points':'Fill and vent cycle complete'
   return ''
  }
  function onTick(t){
-  if(view.running&&state.auto&&!state.impact&&!dialog.open){
-   if(state.step===9&&!state.compare&&t>=6){sampleView(true);return}
-   if(state.step===12&&state.primary&&!state.fault&&t>=12){testSide(false,false,true);return}
-  }
   const el=q('#cxCue')
   if(el){
    const msg=cue(t)
@@ -92,10 +93,20 @@ export function commissioning(resizeEquipment){
     }
    }
   }
+  if(state.step===12&&!state.impact){
+   for(const [key,c,h] of [['facility',state.facility,cfg.facilityHold],['secondary',state,cfg.hold]]){
+    const box=q('#cx-'+key),v=c.pressure(t)
+    box.querySelector('b').textContent=c.target===null?format(v*100)+'%':format(v*c.target,1)+' psig'
+    box.querySelector('i').style.transform='scaleX('+v+')'
+    const msg=c.phase==='repair'?'Depressurized':t<3?'Rising':c.fault&&c.phase==='test'&&t>4?'Pressure loss':t>=11?'End of hold':h==null?'Holding':format(h*(t-3)/8,1)+' / '+h+' min'
+    box.querySelector('small').textContent=msg
+   }
+   return
+  }
   const span=q('#cxPressure')
   if(!span||t>=11&&span.dataset.complete)return
   span.dataset.complete=t>=11?'yes':''
-  const p=state.target,h=state.step===1?cfg.airHold:state.primary?cfg.facilityHold:cfg.hold
+  const p=state.target,h=state.step===1?cfg.airHold:cfg.hold
   const v=testTrace(state,t)
   span.textContent=p===null?format(v*100)+'%':format(v*p,1)+' psig'
   q('#cxClock').textContent=state.phase==='repair'?'Zero pressure':t<3?'Ramp':h===null?(t>=11?'End of hold':'Hold'):format(h*Math.min(1,(t-3)/8),1)+' / '+h+' min'
@@ -105,23 +116,23 @@ export function commissioning(resizeEquipment){
  }
  function sync(){
   const s=state
-  const current=stages[s.page-1],impact=impacts[s.impact],name=impact?impact[0]:s.step===12?(s.primary?'Facility water':'Technology cooling'):current.subject
+  const current=stages[s.page-1],impact=impacts[s.impact],name=impact?impact[0]:s.debris?'Pipe cutaway':current.subject
   const example=!impact&&!s.lineup&&[1,2].includes(s.step)?' · '+s.target+' psig example':''
   const cap=impact?'Contamination':current.phase
   q('.cxHead').innerHTML=`<div class="cxSubject"><b></b>${name}${example}</div>`+
-    (impact||current.defect&&!s.whole?choice('condition',[['good',impact?'Clean':'As planned'],['fault',impact?'Fouled':current.defect]],s.fault?'fault':'good'):'')
+    (impact||current.defect&&!s.whole&&!s.debris?choice('condition',[['good',impact?'Clean':'As planned'],['fault',impact?'Fouled':current.defect]],s.fault?'fault':'good'):'')
   q('.cxRail span').textContent=`${pad(s.page)} / ${stages.length}   ·   ${cap}`
   const title=impact?impact[0]:current.title
   stage.setAttribute('aria-label',title+' • '+(s.fault?'Fault':'Normal')+'. Drag to rotate, scroll to zoom.')
-  const issue=s.fault&&(s.impact||s.phase==='test'&&!s.compare)
+  const issue=s.fault&&!s.debris&&(s.impact||s.phase==='test'&&!s.compare)
   let copy=impact?impact[1]:current.body
   let note=impact?impact[2]:issue?current.problem:current.why
   if(s.phase==='repair')note='The isolated boundary is at zero pressure in this example. Only authorized personnel can verify safe conditions and complete a repair.'
   if(s.phase==='retest')note='The repaired joint is included in a new witnessed test. Keep the original failure, repair and retest records together.'
-  if(s.step===9&&s.compare)copy='The report for PG25-009 meets the specified checks. PG25-010 is on hold because its glycol concentration is outside the approved range.'
-  if(s.step===6&&s.compare)copy='Passivation helps protect clean stainless pipe. The untreated example shows how residual free iron can rust.'
-  if(s.step===6&&s.compare)note='Rust particles can travel downstream to valves and cold plates.'
-  if(s.step===12)copy=s.primary?'The technician tests the primary supply and return from each CDU to the closed isolation valves on the facility headers. The secondary circuit is separate.':'The technician tests the secondary circuit from the low drain port. This hold includes the new supply and return joints above each CDU.'
+  if(s.step===9&&s.compare&&!impact)copy='The report for PG25-009 meets the specified checks. PG25-010 is on hold because its glycol concentration is outside the approved range.'
+  if(s.step===6&&s.compare&&!impact)copy='Passivation helps protect clean stainless pipe. The untreated example shows how residual free iron can rust.'
+  if(s.step===6&&s.compare&&!impact)note='Rust particles can travel downstream to valves and cold plates.'
+  if(s.debris&&!impact)copy='Moving water lifts loose chips from the pipe wall. The screen catches the particles while the water continues through the filter.'
   const subhead=impact?'If debris gets through':s.phase==='repair'?'Repair hold point':s.phase==='retest'?'Witness the retest':issue?'What went wrong':'Why it matters'
   const intro=`<h1 tabindex="-1" aria-live="polite">${title}</h1><p>${copy}</p>
   <div class="cxNote ${issue?'warn':''}"><h3>${icon(issue?'alert':'info')}${subhead}</h3><p>${note}</p></div>`
@@ -132,46 +143,55 @@ export function commissioning(resizeEquipment){
   read.innerHTML=intro+extras+tail
   if(scroll>0)for(const el of read.querySelectorAll('details'))if(open.includes(el.querySelector('summary').textContent))el.open=true
   read.scrollTop=scroll
-  q('.cxCompact').innerHTML=pad(s.page)+' / '+stages.length+' '+icon('down')
-  root.querySelectorAll('.dot').forEach((b,i)=>{
-    b.classList.toggle('past',i+1<s.page);b.setAttribute('aria-current',s.page===i+1?'step':'false')
+  root.querySelectorAll('.cxSection').forEach(el=>{
+   const active=s.page>=+el.dataset.start&&s.page<=+el.dataset.end
+   el.classList.toggle('current',active)
+   el.classList.toggle('past',s.page>+el.dataset.end)
+   if(active)q('.cxCompact').innerHTML=el.firstChild.textContent+icon('down')
+  })
+  root.querySelectorAll('.cxStop').forEach((b,i)=>{
+    b.classList.toggle('past',i+1<s.page)
+    b.setAttribute('aria-current',s.page===i+1?'step':'false')
   })
   btn('prev').disabled=s.page===1&&!s.impact
   btn('next').innerHTML=s.impact?'Back to guide'+icon('right'):s.page===stages.length?'Restart'+icon('replay'):
-    (s.step===12&&s.primary?'Secondary':s.step===9&&!s.compare?'Results':'Next stage')+icon('right')
+    'Next stage'+icon('right')
  }
  function show(keep=false){
   state.pressure=t=>testTrace(state,t)
-  state.target=state.step===1?cfg.airTest:state.primary?cfg.facilityTest:cfg.test
+  state.target=state.step===1?cfg.airTest:cfg.test
+  if(state.step===12){
+   const facility={step:12,target:cfg.facilityTest,fault:false,phase:'test'}
+   facility.pressure=t=>testTrace(facility,t)
+   state.facility=facility
+  }
   state.flow=solve(cfg,state);state.rate=state.flow.Q
   sync();view.load(state,keep);motion()
  }
  function impactControls(){
   return `<h3>Follow the debris</h3><div class="cxGrid">${Object.entries(impacts).map(([k,[title]])=>action('part-'+k,title,state.impact===k?'selected':'')).join('')}</div>${action('backGuide',icon('left')+'Back to stage '+pad(state.page),'cxLink')}`
  }
- function sampleView(compare){
-  state.compare=compare;state.auto=false
-  show()
- }
- function testSide(primary,auto=false,playedPrimary=false){
-  Object.assign(state,{primary,auto,playedPrimary,fault:false,phase:'test'})
-  show()
+ function gauges(){
+  return '<div class="cxGauges">'+[['facility','Primary'],['secondary','Secondary']].map(([id,title])=>
+   `<div id="cx-${id}"><span>${title}</span><b></b><div><i></i></div><small></small></div>`).join('')+'</div>'+
+   '<p class="small">'+(cfg.facilityTest===null?'Primary shown as a percentage of its own target. ':'')+'Illustrative pressures. Time is compressed.</p>'
  }
  const branchName=n=>(n>4?'B':'A')+((n-1)%4+1)
  function stageControls(){
   const s=state,k=s.step
-  if(s.lineup)return '<div class="cxFlowKey valveKey '+s.lineup+'"><span>'+(s.lineup==='open'?'Closed':'Automatic')+'</span><span>Manual open</span></div>'+action('replay',(s.lineup==='open'?'Replay opening':'Replay reinstatement')+icon('replay'),'cxAction')
+  if(s.lineup)return '<div class="cxFlowKey valveKey '+s.lineup+'"><span>'+(s.lineup==='open'?'Closed':'Automatic')+'</span><span>Manual open</span></div>'
   if([1,2,12].includes(k)){
    const p=s.target
-   return (k===12?choice('side',[['fws','1   Primary'],['tcs','2   Secondary']],s.primary?'fws':'tcs'):'')+
+   return (k===12?gauges():
     `<div class="cxPlot"><div><b id="cxPressure"></b><span id="cxClock"></span></div><svg viewBox="0 0 290 52" preserveAspectRatio="none" aria-label="Illustrative hold pressure over time"><path d="M2 6H288 M2 49H288" stroke-dasharray="3 4" stroke="#a7c1c9" stroke-width="1"/><polyline id="cxCurve" stroke="${s.fault&&s.phase==='test'?'#c05a23':'#058579'}" stroke-width="2.5"/></svg>
-    <small>${p===null?'Relative pressure · target unset':'Example target '+p+' psig'} · time compressed</small></div>`+
+    <small>${p===null?'Relative pressure · target unset':'Example target '+p+' psig'} · time compressed</small></div>`)+
     (s.fault?choice('leak',[['clamp','Clamp'],['weld','Weld'],['gasket','Gasket']],s.leak)+action('repair',s.phase==='test'?'Show safe repair state':s.phase==='repair'?'Watch retest':'Replay leak','cxAction'):'')+
-    (k===12&&!s.fault?action('both','Play both tests'+icon('replay'),'cxAction'):'')+
     action('settings','Test pressure and duration'+icon('arrow'),'cxLink')+(k===1?action('refs','FAT standards'+icon('arrow'),'cxLink'):'')
   }
   if(k===4||k===8){
-   return `<div class="cxRow"><label for="cxBranch">Flush path</label><select id="cxBranch">${Array.from({length:9},(_,i)=>`<option value="${i}" ${s.branch===i?'selected':''}>${i?'Branch '+branchName(i):'All branches'}</option>`).join('')}</select></div>`+
+   const mode=k===4?choice('flush',[['pod','Whole pod'],['debris','Debris cutaway']],s.debris?'debris':'pod'):''
+   if(s.debris)return mode
+   return mode+`<div class="cxRow"><label for="cxBranch">Flush path</label><select id="cxBranch">${Array.from({length:9},(_,i)=>`<option value="${i}" ${s.branch===i?'selected':''}>${i?'Branch '+branchName(i):'All branches'}</option>`).join('')}</select></div>`+
     '<div class="cxFlowKey"><span>Supply</span><span>Hose loop</span><span>Return</span></div>'
   }
   if(k===5)return action('whole',icon('cube')+(s.whole?'See inside the pipe':'Show the whole pod'),'cxAction')
@@ -179,7 +199,7 @@ export function commissioning(resizeEquipment){
   if(k===9)return choice('sample',[['draw','Collect sample'],['results','Compare results']],s.compare?'results':'draw')+
     (s.compare?'<div class="cxResults"><div><b>PG25-009</b><span>Within spec</span></div><div><b>PG25-010</b><span>Hold for review</span></div></div>':'')
   if(k===10)return choice('tie',[['before','U-bend'],['animate','Changeover'],['after','Connected']],s.tie)
-  if(k===11)return action('replay','Replay fill'+icon('replay'),'cxAction')
+  if(k===14)return '<div class="cxFlowKey cxBanks"><span>Supply</span><span>Return</span></div>'
   return ''
  }
  function modal(kind){
@@ -240,15 +260,11 @@ export function commissioning(resizeEquipment){
   }
   if(id==='prev'||id==='next'){
    if(s.impact){back();return}
-   if(s.step===9&&s.compare===(id==='prev')){sampleView(!s.compare);return}
-   if(s.step===12&&s.primary===(id==='next')){testSide(!s.primary);return}
    go(id==='prev'?s.page-1:s.page%stages.length+1);return
   }
   if(id==='equipment'){changeMode(false);return}
   if(id==='guide'){modal('stages');return}
-  if(!s.impact&&s.compare&&['motion','replay'].includes(id))return
   if(id==='motion'){view.toggle();motion();return}
-  if(id==='replay'){view.restart();motion();return}
   if(id==='in'||id==='out'){view.magnify(id==='in'?1.2:1/1.2);return}
   if(id==='fit'){view.reset();return}
   if(id==='tags'){btn('tags').setAttribute('aria-pressed',view.labels());return}
@@ -262,11 +278,10 @@ export function commissioning(resizeEquipment){
     if(s.step===4)s.filter=s.fault?'loaded':'clean'
    }
   }
-  if(key==='side'){testSide(part==='fws');return}
-  if(id==='both'){testSide(true,true);view.restart();motion();return}
+  if(key==='flush'){s.debris=part==='debris';s.fault=false;s.filter='clean';show();return}
   if(id==='surface'){s.compare=!s.compare;show();return}
-  if(key==='sample'){sampleView(part==='results');if(!s.compare){view.restart();motion()}return}
-  if(key==='tie'){s.tie=part;show();if(part==='animate'){view.restart();motion()}return}
+  if(key==='sample'){s.compare=part==='results';show();return}
+  if(key==='tie'){s.tie=part;show();return}
   if(id==='whole'){s.whole=!s.whole;s.compare=s.fault=false;show();return}
   if(key==='leak'){s.leak=part;s.phase='test'}
   if(id==='repair')s.phase=({test:'repair',repair:'retest',retest:'test'})[s.phase]

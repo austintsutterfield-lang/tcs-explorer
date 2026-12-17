@@ -2,13 +2,15 @@
 
 Open the standalone [training file](downloads/TCS-Commissioning.html) in a browser after downloading it, or serve the source from `dist/`. This branch opens in **Commissioning**. Select **Equipment** for the original interactive TCS model and **Commissioning** to return to the same stage.
 
-The 12-stage walkthrough follows the two-CDU Explorer pod before rack installation. Eight hanging hose loops join the branch drops. The crew opens the branch valves and far-end bypass, tests through a low drain port, flushes with the temporary skid, cleans the pipe and collects rinse waste from two drains. After flushing and CDU tie-in, a small pump fills through a single hose from a 255 US gallon PG25 tote.
+The 14-stage walkthrough follows one two-CDU pod from factory testing through load bank testing. The 3D demonstrations loop automatically. Pause or resume with the playback control. With reduced motion enabled, select **Play animation** to start. Drag to orbit, choose a component below the model to zoom in, or toggle the optional numbered markers. The phase strip and **All stages** menu jump to individual stages.
 
-- Select a numbered badge or its matching name to zoom in. Select the name again or choose **Fit to view** to return. Drag to orbit and use the arrows or stage menu to navigate.
-- In stages 4 and 7, select a branch to follow its flow path. The teaching model calculates animation speeds internally. Stage 6 loops through recovery, rinsing and passivation. Select **See passivation up close** to compare stainless pipe surfaces.
-- In stage 8, switch between the temporary U-bends, changeover and final connections. Stage 9 shows the fill. In stage 10, the technician draws a sample at the A1 isolation valve. Compare the two example glycol reports.
-- Stage 11 plays the primary and secondary hydro tests in succession. **Play both tests** restarts the pair. Stage 12 restores the operating valve lineup. With reduced motion enabled, use the play button for animations or select each view individually.
-- The 70 psig pneumatic and 90 psig TCS values are editable project examples. The facility target and hold durations start unset. Each boundary needs independent approval.
+- **1–3 · Pressure tests** — Inspect the blinded section during the pneumatic FAT. Watch the branch valves and end bypass open before the technician tests the installed pod from a drain. The temporary U-bends bypass the CDUs.
+- **4–7 · Cleaning** — Select **Debris cutaway** on stage 4 to watch chips collect on the return screen. Follow the chemical cleaning, drain, rinse and passivation cycle and final flush. Two waste hoses feed recovery, and a separate blue hose supplies fresh water.
+- **8–10 · Fill & sample** — Watch the permanent supply and return pipes replace the bypasses. A small pump fills the loop from a 255-gallon PG25 tote. Follow the technician collecting a sample at A1, then select **Compare results**.
+- **11–12 · Verification** — Watch both crews and their independent gauges together. The TCS leak example affects only the secondary circuit. The energy valve indicators turn as the crew restores automatic control.
+- **13–14 · Startup & load** — The technician checks the supply temperature and differential pressure settings on an illustrative control panel and enables both CDUs. Four branch pairs in each row connect to the corresponding load bank’s separate supply and return headers.
+
+The 70 psig pneumatic and 90 psig TCS examples are editable. The facility target and hold durations start unset. Each test boundary requires independent approval. The simultaneous view does not authorize concurrent testing. Follow the installed CDU and heat exchanger manufacturers’ limits and the approved test sequence.
 
 The approved inspection and test plan, applicable piping code, equipment ratings and manufacturer's procedures govern actual work. This sequence is illustrative. Colors, relative fluid levels, timing, test traces and lab results are for teaching only. The tote label indicates capacity. Use the project fill volume and approved fluid specifications in the field.
 

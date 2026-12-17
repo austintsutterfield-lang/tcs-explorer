@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import {stages} from '../dist/cxGuide.js'
+import {Group,Vector3,CatmullRomCurve3} from '../dist/three.js'
+import {loadbanks} from '../dist/cxLoadbanks.js'
+import {valveMotion} from '../dist/cxValves.js'
+import {serviceRoute} from '../dist/cxHoses.js'
 import {connections} from '../dist/cxConnections.js'
 import {defaults as p,solve,testTrace} from '../dist/cxMath.js'
 
@@ -53,10 +57,10 @@ near(testTrace({step:12,fault:true,phase:'repair'},12),0)
 near(testTrace({step:12,fault:true,phase:'retest'},11),1)
 // The guide can reuse a model with a different valve lineup. Keep the
 // view order and treatment sequence stable even when the text changes.
-assert.equal(stages.length,12)
-assert.deepEqual(stages.map(s=>s.step),[1,2,2,4,5,6,8,10,11,9,12,11])
+assert.equal(stages.length,14)
+assert.deepEqual(stages.map(s=>s.step),[1,2,2,4,5,6,8,10,11,9,12,11,13,14])
 assert.equal(stages[1].lineup,'open')
-assert.equal(stages.at(-1).lineup,'restore')
+assert.equal(stages[11].lineup,'restore')
 assert.equal(stages[2].lineup,undefined)
 assert.equal(stages[4].defect,'')
 assert.match(stages[5].title,/rinse/i)
@@ -86,4 +90,53 @@ for(const step of [11,12])assert.equal(connections({step}).uPaths.length,0)
 const fws=connections({step:12,primary:true})
 const [[,valve],[,main]]=fws.labels
 assert(main<valve&&valve<fws.primaryPort[0],'The test connection is on the CDU side of the valve')
-console.log('Commissioning stage sequence, CDU interfaces, loop flows, pressure losses, volume, filtration and test trace checks passed.')
+assert.match(stages[12].title,/start.*CDU/i)
+assert.match(stages[13].title,/load bank/i)
+
+// Position flags should rotate on both rows, then start from the original
+// position again. Assert the angle of the needle, not just the indicator color.
+for(const lineup of ['open','restore']){
+ const group=new Group(),ticks=[]
+ valveMotion(group,{lineup},ticks)
+ const needles=group.children.map(g=>g.getObjectByName('Position'))
+ assert.equal(needles.length,8)
+ const frame=t=>{ticks.forEach(f=>f(t));return needles.map(n=>n.rotation.z)}
+ const first=frame(0),end=frame(5)
+ assert(end.every((angle,i)=>Math.abs(angle-first[i])>1))
+ assert.deepEqual(frame(0),first)
+}
+// Check the actual service runs for kinks and intersections. These are
+// clearances for the illustrated geometry only.
+const runs=[]
+for(const [a,b,filling,feed] of [
+ [[-5.41,1.089,-5.522],[-5.98,4.6,-2.44],false,true],
+ [[-5.41,1.089,-4.683],[-5.16,5.28,-2.44],false,false],
+ [[-6.32,.72,-5.26],[-5.98,4.6,-2.44],true,true]
+]){
+ const curve=new CatmullRomCurve3(serviceRoute(a,b,b[0],filling,feed).map(v=>new Vector3(...v)))
+ const pts=curve.getSpacedPoints(400)
+ for(let i=1;i<pts.length-1;i++){
+  const x=pts[i-1],y=pts[i],z=pts[i+1]
+  const radius=x.distanceTo(y)*y.distanceTo(z)*z.distanceTo(x)/(2*x.clone().sub(y).cross(z.clone().sub(y)).length())
+  assert(radius>.45)
+ }
+ runs.push(pts)
+}
+assert(runs[0].every(a=>runs[1].every(b=>a.distanceTo(b)>.174)))
+const banks=loadbanks({})
+assert.deepEqual(banks.labels.map(a=>a[0]),['Load bank A','Load bank B'])
+const hoses=banks.group.children.filter(m=>m.geometry?.type==='TubeGeometry')
+assert.equal(hoses.length,16)
+for(const dir of [1,-1]){
+ const row=hoses.filter(h=>h.geometry.parameters.path.v0.z*dir>0)
+ assert.equal(row.length,8)
+ for(const color of [0x2081bf,0xd2673c])assert.equal(row.filter(h=>h.material.color.getHex()===color).length,4)
+ assert(row.every(h=>h.geometry.parameters.path.v3.z*dir>0))
+}
+const arrows=banks.group.children.find(m=>m.isInstancedMesh&&m.userData.ignoreFit)
+const initial=arrows.instanceMatrix.array.slice()
+banks.update(3.4)
+assert.notDeepEqual(arrows.instanceMatrix.array,initial)
+banks.update(12)
+assert.deepEqual(arrows.instanceMatrix.array,initial)
+console.log('Commissioning sequence, interfaces, EVs, hoses, flow, pressure traces and both load banks passed.')

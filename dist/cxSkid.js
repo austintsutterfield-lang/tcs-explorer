@@ -2,11 +2,12 @@ import * as T from './three.js'
 import {RoundedBoxGeometry} from './rounded.js'
 
 // Local coordinates in metres. The pod scene attaches the service hoses
-// to these four points after positioning the skid beside the CDU headers.
+// at the local ports after positioning the skid beside the CDU headers.
 export function skid(s) {
   const group=new T.Group(), labels=[], ticks=[], moving=new Set()
   const supply=[1.66,1.089,.422], returnPort=[1.66,1.089,-.417]
   const waste=[-2.67,1.64,-.38], dose=[-1.378,1.635,.129]
+  const fresh=[2.14,.086,1.61]
   const rinse=s.step===6, fill=s.step===11, cleaning=s.step===5
   const dirty=s.step===8&&s.fault, loaded=s.filter==='loaded'||dirty
   const chemical=rinse||cleaning||s.dosing, cutaway=chemical||fill
@@ -75,11 +76,18 @@ export function skid(s) {
     let last=p[0]
     for(let i=1;i<p.length-1;i++){
       const a=p[i-1].clone().sub(p[i]),b=p[i+1].clone().sub(p[i])
-      const r=Math.min(rad,a.length()*.465,b.length()*.465)
+      // Interior spans can carry two elbows. A terminal span has only
+      // one bend and can use its full length up to the fitting.
+      const r=Math.min(rad,a.length()*(i===1?.92:.465),b.length()*(i===p.length-2?.92:.465))
       const left=p[i].clone().addScaledVector(a.normalize(),r)
       const right=p[i].clone().addScaledVector(b.normalize(),r)
       chain.add(new T.LineCurve3(last,left))
-      chain.add(new T.QuadraticBezierCurve3(left,p[i],right))
+      const bend=Math.acos(T.MathUtils.clamp(-a.dot(b),-1,1))
+      if(bend<1e-6)chain.add(new T.LineCurve3(left,right))
+      else{
+        const k=4/3*Math.tan(bend*.25)/Math.tan(bend*.5)
+        chain.add(new T.CubicBezierCurve3(left,left.clone().lerp(p[i],k),right.clone().lerp(p[i],k),right))
+      }
       last=right
     }
     chain.add(new T.LineCurve3(last,p.at(-1)))
@@ -111,7 +119,7 @@ export function skid(s) {
   function pipe(points,r,c,rad=.13,v=0,spacing=.49,smooth=false){
     const curve=smooth?new T.CatmullRomCurve3(points.map(q=>V(...q))):path(points,rad)
     const len=curve.getLength()
-    const geo=new T.TubeGeometry(curve,points.length===2?1:Math.max(18,Math.ceil(len/r*1.35)),r,20,false)
+    const geo=new T.TubeGeometry(curve,points.length===2?1:Math.max(18,Math.ceil(len/r*2.45)),r,20,false)
     // Align the two chevron strips with the default sight line. Unwrap
     // changes in the Frenet frame to keep the texture smooth through bends.
     if(v) {
@@ -313,12 +321,22 @@ export function skid(s) {
     Y(-1.784,.832,.273,.118,.274,ink)
     for(const y of [.721,.945])Y(-1.784,y,.273,.125,.032,sea)
     coupling(-1.784,1.193,.273,.064,warm,'y')
-    // Fresh-water inlet on the rear. The supply connection sits at the skid base.
-    const fresh=pipe([[-1.762,.26,-.533],[-1.762,1.558,-.533],[tx-.375,1.558,-.533]],.053,blue,.098,.6,.32)
-    timed(fresh,t=>(t>=4&&t<5.6)||(t>=8&&t<9.8),navy)
-    box(-1.67,.144,-.533,.349,.161,.29,graphite)
-    Y(-1.762,.254,-.533,.086,.091,steel)
-    coupling(-1.762,.701,-.533,.053,blue,'y')
+    // Clean rinse water is supplied by a cyan hose from outside the pod.
+    // It lies on the aisle floor, well clear of both amber recovery lines.
+    const waterBlue=0x009ddc, fx=tx+.342, h=1.792
+    const [hx,hy,hz]=fresh
+    const inlet=pipe([[26,hy,hz],fresh,[.38,hy,hz],
+      [fx,h,hz],[fx,h,.212]],.067,waterBlue,.74,.88,.425)
+    inlet.userData.ignoreFit=true
+    timed(inlet,t=>(t>=4&&t<5.6)||(t>=8&&t<9.8),0x1b98d7)
+    coupling(hx,hy,hz,.068,waterBlue)
+    Z(fx,h,.183,.098,.187,graphite,28)
+    Z(fx,h,.271,.105,.037,steel,28)
+    Z(fx,h,.312,.083,.115,silver,28)
+    Z(fx,h,.364,.085,.034,waterBlue,28)
+    Z(fx,h,.409,.075,.062,steel,28)
+    ring(fx,h,.441,.071,.007,rubber,'z')
+
   }
 
   // Rigid suction, horizontal end-suction pump, drive and discharge.
@@ -477,5 +495,5 @@ export function skid(s) {
   }
   const update=t=>{for(const tick of ticks)tick(t)}
   update(0)
-  return {group,view,labels,update,supply,returnPort,waste,dose}
+  return {group,view,labels,update,supply,returnPort,waste,dose,fresh}
 }

@@ -321,7 +321,7 @@ for(const [i,z] of trainZ.entries()){
    // Both sides terminate at the same roof nozzle, with a tapered transition.
    cylinder(V(px,2.45,z),V(px,roof,z),cduR,steel,24,riserR)
    drum(px,2.723,z,.221,.09,graph);drum(px,2.787,z,.168,.087,c)
-   coupling(V(px,2.88,z),Y,riserR,true)
+   if(!commissioning)coupling(V(px,2.88,z),Y,riserR,true)
  }
  part('train'+k,'TRAIN '+k,'CDU train '+k,[-5.45,3.89,z],4.58,i?-2.71:-.45,.36,'train')
  for(const [px,c,top] of [[rx,hot,yR],[sx,blue,yS]]){

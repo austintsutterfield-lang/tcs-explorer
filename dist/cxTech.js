@@ -1,10 +1,12 @@
 import * as T from './three.js'
+import {build} from './model.js'
+import {connections} from './cxConnections.js'
 import {RoundedBoxGeometry} from './rounded.js'
 
 // Local +X is the technician’s forward direction, +Y is up. Dimensions in m.
 const V=(...v)=>new T.Vector3(...v),up=V(0,1,0),pi=Math.PI
 const smooth=n=>(n=Math.min(1,Math.max(0,n)),n*n*(3-2*n))
-const navy=0x1f384f, dark=0x102232, trim=0x38566a, rubber=0x192328, boot=0x704832,
+const helmet=0x0961ce,navy=0x1f384f, dark=0x102232, trim=0x38566a, rubber=0x192328, boot=0x704832,
   silver=0x9cb2c1, white=0xe0ebf1, steel=0xbacbd4, graphite=0x4c6574, gold=0xbf8d43,
   skin=0xb67651, shadow=0x875036, hair=0x412d24, vest=0xd7e845, tape=0xe8ecdc,
   blue=0x247eae, hot=0xd16a41, cyan=0x008880, teal=0x1eb39e, glove=0x165463, orange=0xf49023
@@ -14,7 +16,7 @@ function studio(){
   function material(c){
     if(typeof c!=='number')return c
     if(!mats.has(c)){
-      const shiny=[silver,white,steel,graphite,gold].includes(c)
+      const shiny=[silver,white,steel,graphite,gold,helmet].includes(c)
       mats.set(c,new T.MeshPhongMaterial({color:c,specular:shiny?0x738894:0x151820,shininess:shiny?48:17}))
     }
     return mats.get(c)
@@ -152,11 +154,11 @@ function technician(ctx,base){
   }
   // Ridged hard hat, brim and headband.
   oval(head,-.005,.17,0,.142,.028,.127,dark)
-  oval(head,-.006,.177,0,.147,.128,.13,white)
-  oval(head,.026,.169,0,.185,.013,.147,white)
-  oval(head,.002,.25,0,.123,.063,.042,white)
+  oval(head,-.006,.177,0,.147,.128,.13,helmet)
+  oval(head,.026,.169,0,.185,.013,.147,helmet)
+  oval(head,.002,.25,0,.123,.063,.042,helmet)
   for(const i of [-1,1]){
-    box(head,0,.194,.129*i,.085,.023,.009,white,.004)
+    box(head,0,.194,.129*i,.085,.023,.009,helmet,.004)
     for(let j=0;j<3;j++)box(head,-.056+j*.025,.222,.122*i,.015,.008,.007,graphite,.002)
   }
   box(head,-.134,.143,0,.025,.037,.098,dark,.01)
@@ -193,9 +195,9 @@ function technician(ctx,base){
       aim(sleeve,shoulder,joint,a);aim(forearm,joint,target,b)
     })
   }
-  return (far,near,nod)=>{
+  return (far,near,nod,yaw=0)=>{
     arms[0](far);arms[1](near)
-    head.rotation.z=-nod
+    head.rotation.z=-nod;head.rotation.y=yaw
   }
 }
 
@@ -412,4 +414,141 @@ export function sampleScene(s){
   update(0)
   const labels=[['Branch isolation',0,1.585,.33],['Sample outlet',tip,1.481,spout],[s.fault?'ID mismatch':'PG25 sample',tip-.03,1.23,spout+.07]]
   return {group,view:[1.15,.264,1],labels,update}
+}
+
+// The same two cabinets as the pod, viewed from the service side. A larger
+// HMI on CDU A keeps the interaction legible at the walkthrough scale.
+export function startup(s){
+  const ctx=studio(),{group,sub,box,rod,axle,oval,art,sign}=ctx
+  const pair=sub(group,-1.82,0,-6.555)
+  pair.rotation.y=pi/2
+  const source=build({commissioning:true}).group
+  for(const m of [...source.children]){
+    const {id,layer}=m.userData
+    if(!/^cdu[AB]$/.test(id)||layer==='interior'||layer==='inside')continue
+    if(m.material.map&&layer==='leaf'&&m.userData.side===1)continue
+    pair.add(m)
+  }
+  pair.add(connections({step:11}).group)
+  // Collector ends above the cutaway remain connected when orbiting out.
+  for(const [d,h,c] of [[-.575,4.60,blue],[-1.395,5.28,hot]]){
+    rod(group,[-4.1,h,d],[.49,h,d],.146,c,.146,28)
+    for(const x of [-4.1,-3.64,-1.82,0,.49]){
+      rod(group,[x-.042,h,d],[x+.042,h,d],.161,steel,undefined,28)
+      rod(group,[x-.012,h,d],[x+.012,h,d],.164,graphite,undefined,28)
+    }
+  }
+  const lightA=new T.MeshBasicMaterial(),lightB=new T.MeshBasicMaterial()
+  for(const [x,light] of [[0,lightA],[-3.64,lightB]]){
+    for(const y of [2.068,2.004,1.94])box(group,x-.439,y,-.05,.4,.017,.009,graphite)
+    box(group,x-.438,1.839,-.046,.404,.081,.018,dark,.008)
+    box(group,x-.438,1.839,-.033,.351,.039,.012,light,.005)
+  }
+  sign(group,-3.195,1.975,0,.517,.332,'CDU B')
+  const X=.445,Y=1.917,Z=.078
+  box(group,X,Y,-.005,.807,.585,.101,graphite,.026)
+  box(group,X,Y,.049,.796,.578,.055,dark,.023)
+  box(group,X,Y,.076,.748,.503,.003,trim,.005)
+  for(const i of [-1,1])for(const j of [-1,1]){
+    axle(group,X+i*.376,Y+j*.264,.076,.009,.005,silver,8)
+  }
+  const display=art(group,X,Y,Z,.72,.48,()=>{})
+  const panel=display?.material.map.image
+  const g=panel?.getContext('2d')
+  // Normalized bar positions illustrate a project profile, not setpoints.
+  function drawScreen(t,phase,temp,dp){
+    if(!g)return
+    const w=panel.width,h=panel.height
+    const text=(txt,x,y,size,col,max)=>{
+      g.font='bold '+size+'px Arial, sans-serif'
+      g.textBaseline='middle';g.textAlign='center';g.fillStyle=col
+      g.fillText(txt,x,y,max)
+    }
+    const rect=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x,y,a,b)}
+    const disc=(x,y,r,c)=>{g.beginPath();g.arc(x,y,r,0,pi*2);g.fillStyle=c;g.fill()}
+    rect(0,0,w,h,'#102a3a')
+    const a=t>=7.55,b=t>=9.52
+    for(const [i,active,name] of [[0,a,'CDU A'],[1,b,'CDU B']]){
+      const x=256*i
+      rect(x,0,255,78,active?'#0a685f':'#214559')
+      disc(x+40,40,13,active?'#6ff7bf':'#f9be53')
+      text(name,x+147,44,42,'#f4fcff',172)
+    }
+    const titles=['Profile','Supply temp.','ΔP target','Start CDU A','Start CDU B','Running']
+    text(titles[phase],256,147,64,'#f1f8fb',463)
+    if(phase===1||phase===2){
+      const x=(phase===1?temp:dp)*512
+      rect(54,252,404,19,'#3b6378')
+      rect(54,252,x-54,19,'#40d5be')
+      for(let i=0;i<=8;i++)rect(53+i*50.5,291,4,13,'#7690ab')
+      disc(x,261,30,'#d7fbf5');disc(x,261,16,'#00ad97')
+    }else if(phase===5){
+      // A single live trend line continues moving during the run check.
+      g.lineWidth=7;g.strokeStyle='#53ebc6';g.beginPath()
+      for(let x=0;x<432;x+=3){
+        const y=285-57*smooth((x-30)/95)+5*Math.sin(.071*x-3*t)+2.5*Math.sin(.23*x-t)
+        if(!x)g.moveTo(x+40,y);else g.lineTo(x+40,y)
+      }
+      g.stroke()
+    }else{
+      const x=phase===4?165:34
+      rect(x,211,262,104,'#008679')
+      const txt=phase===0?'Load':'Start'
+      text(txt,x+131,268,55,'#fff',200)
+    }
+    display.material.map.needsUpdate=true
+  }
+  const person=studio(),body=person.group
+  group.add(body)
+  body.position.set(-.115,0,.515);body.rotation.y=1.045
+  const pose=technician(person,[0,0,0])
+  // A folded glove with the index finger extended to the active control.
+  const finger=sub(group)
+  oval(finger,-.037,-.069,.103,.052,.047,.046,glove)
+  rod(finger,[-.064,-.105,.146],[-.033,-.066,.106],.037,glove,.045)
+  rod(finger,[-.028,-.058,.082],[-.009,-.014,.046],.014,glove)
+  rod(finger,[-.009,-.014,.046],[0,0,.011],.013,glove,.011)
+  oval(finger,0,0,.011,.011,.012,.011,rubber)
+  for(let i=0;i<3;i++){
+    const x=-.023+i*.02
+    rod(finger,[x,-.068,.091],[x+.017,-.061,.062],.013,glove,.012)
+    oval(finger,x+.016,-.064,.061,.012,.018,.012,rubber)
+  }
+  oval(finger,-.071,-.065,.082,.015,.032,.019,glove).rotation.z=-.26
+  const wrist=V(),offset=V(-.064,-.105,.146)
+  const inv=body.quaternion.clone().invert()
+  // A handheld work order stays clear of the touchscreen and door latches.
+  const pad=person.sub(body,.313,1.16,-.197)
+  pad.rotation.z=-.37
+  person.box(pad,0,0,0,.028,.261,.19,dark,.013)
+  person.box(pad,-.016,.002,0,.006,.231,.164,white)
+  for(let i=0;i<5;i++)person.box(pad,-.021,.08-.032*i,0,.005,.009,.112,graphite)
+  person.box(pad,-.021,.102,0,.005,.012,.12,teal)
+  const left=hand(person,body,.307,1.108,-.274,-1)
+  left.rotation.z=.53
+  const brace=V(.24,1.066,-.261)
+  let frame=-1
+  function update(t){
+    // At the end of the hold the hand returns to its exact starting pose.
+    const a=t>=7.55,b=t>=9.52
+    lightA.color.set(a?0x38d495:0xffbe4a);lightB.color.set(b?0x38d495:0xffbe4a)
+    const phase=t<2?0:t<4?1:t<6?2:t<8?3:t<10?4:5
+    const temp=.245+.32*smooth((t-2.58)/.92)
+    const dp=.245+.211*smooth((t-4.59)/.88)
+    const x1=.085+.72*temp,x2=.085+.72*dp
+    const tap=(inAt,outAt)=>smooth((t-inAt+.48)/.48)*(1-smooth((t-outAt)/.43))
+    const profile=tap(1.33,1.54),tempTap=tap(2.56,3.54),dpTap=tap(4.56,5.5)
+    const startA=tap(7.43,7.58),startB=tap(9.4,9.56)
+    const u=profile+tempTap+dpTap+startA+startB
+    const x=.168*(1-u)+.318*(profile+startA)+x1*tempTap+x2*dpTap+.501*startB
+    const y=1.501+.147*(smooth(t/.8)-smooth((t-10)/1.2))
+    finger.position.set(x,y+(1.789-y)*u,.312-(.312-Z)*u)
+    wrist.copy(finger.position).add(offset).sub(body.position).applyQuaternion(inv)
+    pose(brace,wrist,-.25+.064*Math.cos(t*pi),.09-.14*u)
+    const current=Math.floor(t*30)
+    if(current!==frame){frame=current;drawScreen(t,phase,temp,dp)}
+  }
+  update(0)
+  const labels=[['CDU A',-.44,2.27,-.039],['Touch panel',.76,2.23,.06]]
+  return {group,view:[.289,.045,1],labels,focusBox:[[-.93,.88,-.34],[1.105,2.764,.929]],update}
 }

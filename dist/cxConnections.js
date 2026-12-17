@@ -71,10 +71,11 @@ function show(g,v){
  if(!g)return
  g.visible=v>.005
  if(!g.visible)return
- for(const m of g.children){
+ g.traverse(m=>{
+  if(!m.isMesh)return
   const mat=m.material
   mat.opacity=v;mat.transparent=v<.995;mat.depthWrite=v>=.995
- }
+ })
 }
 
 function flange(b,p,axis,r){
@@ -91,38 +92,72 @@ function flange(b,p,axis,r){
  }
 }
 
+// A fixed half belongs to the collector or roof nozzle. The other half,
+// its gasket, collar and captive hardware all belong to the removable unit.
+function fixedFace(b,x,y,z,dir){
+ const at=d=>[x,y+dir*d,z]
+ b.cyl(at(.081),Y,.134,.048,nickel,28)
+ b.cyl(at(.037),Y,.184,.049,steel,32)
+ b.cyl(at(.015),Y,.16,.008,gunmetal,32)
+ b.cyl(at(.011),Y,.096,.004,navy,28)
+}
+function movingFace(b,x,y,z,dir){
+ const at=d=>[x,y+dir*d,z]
+ b.cyl(at(-.003),Y,.148,.025,gasket,32)
+ b.cyl(at(.032),Y,.19,.059,steel,32)
+ b.cyl(at(.061),Y,.187,.01,nickel,32)
+ b.cyl(at(.079),Y,.138,.032,gunmetal,28)
+ b.cyl(at(.103),Y,.129,.019,nickel,28)
+ for(let i=0;i<8;i++){
+  const a=pi*i/4,px=x+.16*Math.cos(a),pz=z+.16*Math.sin(a)
+  b.cyl([px,y+dir*.07,pz],Y,.021,.009,steel,14)
+  b.cyl([px,y+dir*.088,pz],Y,.018,.029,navy,6)
+ }
+}
+// The shanks only cross the joint after alignment. Their carrier remains
+// parented to its pipe throughout withdrawal, travel and seating.
+function studSet(parent,xs,y,z,dir){
+ const b=assembly()
+ for(const x of xs)for(let i=0;i<8;i++){
+  const a=pi*i/4,px=x+.16*Math.cos(a),pz=z+.16*Math.sin(a)
+  b.cyl([px,-dir*.078,pz],Y,.011,.156,gunmetal,12)
+  b.cyl([px,-dir*.137,pz],Y,.017,.024,navy,6)
+ }
+ const carrier=b.finish(parent)
+ carrier.position.y=y+dir*.067
+ return carrier
+}
 function overhead(group,s,moving,labels,primary){
- const spans=assembly(),studs=assembly(),uPaths=[]
+ const spans=assembly(),uPaths=[]
  const before=s.step<10||(s.step===10&&s.tie==='before')
  const after=s.step>10||(s.step===10&&s.tie==='after')
  for(const z of trains){
   const dir=Math.sign(z),cap=assembly(),u=assembly(),spool=assembly()
   for(const [x,h,c] of [[sx,supplyY,cold],[rx,returnY,warm]]){
-   const color=primary?0x93a6b0:c
-   spans.cyl([x,(unionY+h)/2,z],Y,R,h-unionY,color,28)
+   const color=primary&&!s.both?0x93a6b0:c
+   spans.cyl([x,(unionY+h)/2,z],Y,R,h-unionY-.024,color,28)
    spans.cyl([x,h-.154,z],Y,.133,.107,color)
    spans.cyl([x,h-.267,z],Y,.125,.022,nickel)
-   spans.cyl([x,unionY+.048,z],Y,.181,.055,steel,28)
-   spans.cyl([x,unionY+.008,z],Y,.144,.028,gasket,28)
-   spans.cyl([x,unionY+.092,z],Y,.124,.023,nickel)
-   for(let k=0;k<8;k++){
-    const a=pi*k/4
-    studs.cyl([x+.156*Math.cos(a),unionY+.003,z+.156*Math.sin(a)],Y,.012,.17,gunmetal,6)
-   }
+   fixedFace(spans,x,unionY,z,1)
+   fixedFace(spans,x,roofY,z,-1)
    if(!after){
-    // Positive separation above each protected roof nozzle.
-    cap.cyl([x,2.961,z],Y,.181,.049,gunmetal,28)
-    cap.cyl([x,2.99,z],Y,.154,.011,steel,28)
-    cap.cyl([x,3,z],Y,.102,.009,amber)
-    cap.cyl([x,3.012,z],Y,.048,.02,navy,6)
+    // A blind protects each roof connection until its spool is ready.
+    cap.cyl([x,roofY,z],Y,.148,.022,gasket,32)
+    cap.cyl([x,roofY+.032,z],Y,.19,.06,gunmetal,32)
+    cap.cyl([x,roofY+.066,z],Y,.182,.012,steel,32)
+    cap.cyl([x,roofY+.076,z],Y,.12,.012,amber)
+    cap.cyl([x,roofY+.088,z],Y,.047,.02,navy,6)
+    for(let i=0;i<8;i++){
+     const a=pi*i/4
+     cap.cyl([x+.16*Math.cos(a),roofY+.08,z+.16*Math.sin(a)],Y,.016,.021,navy,6)
+    }
    }
    if(!before){
-    const bottom=roofY+.061,top=unionY-.007
+    const bottom=roofY+.026,top=unionY-.026
     spool.cyl([x,(top+bottom)/2,z],Y,R,top-bottom,color,30)
-    spool.cyl([x,unionY-.037,z],Y,.181,.055,steel,28)
-    spool.cyl([x,unionY-.074,z],Y,.13,.023,nickel)
+    movingFace(spool,x,unionY,z,-1)
+    movingFace(spool,x,roofY,z,1)
     spool.cyl([x,3.448,z],Y,.123,.014,nickel)
-    spool.cyl([x,3,z],Y,.126,.015,steel)
    }
   }
   if(!after){
@@ -130,33 +165,32 @@ function overhead(group,s,moving,labels,primary){
    uPaths.push(line.map(p=>p.toArray()))
    u.tube(line,R,jumper)
    for(const x of [sx,rx]){
-    u.cyl([x,unionY-.037,z],Y,.181,.055,steel,28)
-    u.cyl([x,unionY-.089,z],Y,.133,.053,gunmetal)
-    u.cyl([x,unionY-.129,z],Y,.124,.023,nickel)
+    movingFace(u,x,unionY,z,-1)
     u.cyl([x,lowY+.3,z],Y,.124,.016,steel)
    }
    for(const x of [sx+.29,rx-.29])u.cyl([x,lowY,z],X,.124,.016,steel)
   }
   const temp=after?null:u.finish(group),covers=after?null:cap.finish(group)
   const pipes=before?null:spool.finish(group)
+  const upper=temp&&studSet(temp,[sx,rx],unionY,z,-1)
+  const lower=covers&&studSet(covers,[sx,rx],roofY,z,1)
+  const top=pipes&&studSet(pipes,[sx,rx],unionY,z,-1)
+  const bottom=pipes&&studSet(pipes,[sx,rx],roofY,z,1)
   if(!before&&!after)moving.push(t=>{
-   // Lower the unbolted U, slide it clear, remove both covers and
-   // bring the replacement spools into the gap between fixed flanges.
-   temp.position.set(0,-.092*smooth((t-.5)/.75),dir*1.16*smooth((t-1.2)/1.38))
-   show(temp,1-smooth((t-2.05)/.61))
-   covers.position.set(0,.107*smooth((t-2.35)/.42),-dir*.69*smooth((t-2.76)/.73))
-   show(covers,1-smooth((t-3.05)/.39))
-   pipes.position.z=dir*1.14*(1-smooth((t-3.58)/1.94))
-   show(pipes,smooth((t-3.42)/.64))
+   // Move each rigid unit in its own plane. The installation gap clears
+   // the compressed gaskets until the mating faces meet.
+   upper.scale.y=1-.68*smooth((t-.08)/.36)
+   temp.position.set(0,-.105*smooth((t-.48)/.72),dir*1.44*smooth((t-1.16)/1.43))
+   show(temp,1-smooth((t-2.22)/.48))
+   lower.scale.y=1-.68*smooth((t-2.06)/.29)
+   covers.position.set(0,.103*smooth((t-2.36)/.41),-dir*.78*smooth((t-2.74)/.76))
+   show(covers,1-smooth((t-3.17)/.35))
+   pipes.position.z=dir*1.36*(1-smooth((t-3.69)/1.82))
+   top.scale.y=bottom.scale.y=.32+.68*smooth((t-5.52)/.46)
+   show(pipes,smooth((t-3.46)/.34))
   })
  }
  spans.finish(group)
- const fasteners=studs.finish(group)
- if(!before&&!after)moving.push(t=>{
-  const secured=1-smooth((t-.12)/.36)+smooth((t-5.54)/.46)
-  fasteners.position.y=.208*(1-secured)
-  show(fasteners,clamp(1.9*secured))
- })
  if(s.step===10){
   labels.push(['Supply',sx,4.176,trains[0]],['Return',rx,4.58,trains[0]])
   if(before)labels.push(['Temporary U-bend',(sx+rx)/2,lowY,trains[0]])

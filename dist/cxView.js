@@ -1,7 +1,8 @@
 import * as T from './three.js'
 import {hydro} from './cxHydro.js'
 import {pod} from './cxPod.js'
-import {sampleScene} from './cxTech.js'
+import {debris} from './cxDebris.js'
+import {sampleScene,startup} from './cxTech.js'
 import {glycol} from './cxGlycol.js'
 import {surface} from './cxSurface.js'
 import {impact} from './cxImpact.js'
@@ -24,7 +25,7 @@ export function makeView(host,onTick){
   renderer=new T.WebGLRenderer({canvas,context,antialias:true,alpha:true})
  }catch{renderer=software(canvas);gpu=false}
  let model,az,el,width,height,zoom=1,t=0,previous=0,needs=true,running=!reduced,active=true,dirty=true
- let labels=[],showLabels=true,entry=0,drag=new Map(),fitBox=new T.Box3(),lastRender=0
+ let labels=[],showLabels=false,fadeLoop=false,entry=0,drag=new Map(),fitBox=new T.Box3(),lastRender=0
  function resize(){
   width=host.clientWidth;height=host.clientHeight
   if(!width||!height)return
@@ -63,7 +64,7 @@ export function makeView(host,onTick){
   cam.updateProjectionMatrix()
   const w=scale*size.x,h=scale*size.y
   shadow.style.cssText='top:'+(height/2+h*.37)+'px;width:'+w*.95+'px;height:'+Math.min(92,h*.37)+'px;opacity:'+clamp(1-Math.abs(el-.45)*.68,0,1)
-  if(showLabels||direct)positionLabels(h)
+  positionLabels(h)
   needs=false;dirty=true
  }
  function select(i){
@@ -80,7 +81,7 @@ export function makeView(host,onTick){
    const p=V(...pos).project(cam)
    const x=(p.x+1)*width/2,y=(1-p.y)*height/2
    const chosen=selected===i
-   if(key)key.setAttribute('aria-pressed',chosen)
+   if(key){key.setAttribute('aria-pressed',chosen);if(!showLabels)continue}
    tag.hidden=x<0||y<0||x>width||y>height||selected!==-1
    if(tag.hidden)continue
    let X=x,Y=y
@@ -116,17 +117,23 @@ export function makeView(host,onTick){
  function load(s,keep=false){
   dispose()
   const step=s.step
-  loopDuration=!s.impact&&step===6&&!s.compare?14:0
-  still=!s.impact&&s.compare
+  still=!s.impact&&(s.compare||step===10&&s.tie!=='animate'||s.phase==='repair')
+  // Recirculation and downstream animations already repeat continuously.
+  // Fade finite demonstrations at the seam rather than reversing the work.
+  const lengths={1:13,2:13,5:8,6:14,9:6.6,10:8.2,11:9,12:13,13:12,14:12}
+  loopDuration=s.impact||still?0:s.debris?9:s.lineup?6.8:lengths[step]||0
+  fadeLoop=loopDuration>0&&step!==14&&!reduced
+  canvas.style.opacity='1'
   host.parentElement.classList.toggle('cxStill',still)
   direct=!s.impact&&s.compare&&!s.whole
-  const fullPod=!s.impact&&![1,7,9,10,12].includes(step)&&(step!==5||s.whole)
-  closeUp=fullPod?3.1:step===9?1.78:2.1
-  model=s.impact?impact(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
+  const fullPod=!s.impact&&!s.debris&&![1,7,9,10,12,13].includes(step)&&(step!==5||s.whole)
+  closeUp=s.lineup?3.5:step===14?2.25:step===13?1.85:fullPod?3.1:step===9?1.78:2.1
+  model=s.impact?impact(s):s.debris?debris(s):step===13?startup(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
     step===6&&s.compare?surface({...s,step:7}):step===5&&!s.whole?surface(s):pod(s)
   scene.add(model.group)
   tags.replaceChildren();legend.replaceChildren()
-  tags.hidden=!showLabels&&!direct;legend.hidden=!showLabels||direct
+  tags.hidden=!showLabels&&!direct;legend.hidden=direct
+  legend.classList.toggle('numbered',showLabels)
   host.parentElement.classList.toggle('cxCompare',direct)
   labels=model.labels.map(([title,...pos],i)=>{
     const tag=document.createElement(direct?'span':'button')
@@ -146,7 +153,8 @@ export function makeView(host,onTick){
     return {pos,tag,key,offset}
   })
   if(!keep||az===undefined||selected>=0||tween)reset()
-  t=running?0:12;model.update(t);resize()
+  const end=s.debris?7:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
+  t=running?0:end;model.update(t);resize()
   entry=!reduced&&!keep&&running?performance.now():0
   if(entry)host.animate([{opacity:.15},{opacity:1}],{duration:360,easing:'ease-out'})
   dirty=needs=true;previous=0
@@ -154,7 +162,7 @@ export function makeView(host,onTick){
  function tick(now){
   requestAnimationFrame(tick)
   if(!model||!active||!width||!height||document.hidden){previous=0;return}
-  const dt=previous?Math.min(.35,(now-previous)/1000):0
+  const dt=previous?Math.min(.16,(now-previous)/1000):0
   previous=now
   if(running){t+=dt;if(loopDuration)t%=loopDuration}
   if(!entry&&!tween&&!needs&&!dirty&&(still||!running||now-lastRender<(gpu?16:52)))return
@@ -172,6 +180,10 @@ export function makeView(host,onTick){
    zoom=k.fromZ+(k.toZ-k.fromZ)*u
    if(u===1)tween=null
    needs=true
+  }
+  if(fadeLoop){
+   const opacity=clamp(Math.min(t,loopDuration-t)/.24,0,1)
+   canvas.style.opacity=String(running?opacity*opacity*(3-2*opacity):1)
   }
   model.update(t)
   if(needs)frame()
@@ -198,11 +210,10 @@ export function makeView(host,onTick){
  document.fonts.ready.then(()=>needs=true)
  return {load,resize,magnify,reset(){entry=0;reset()},
    setActive(v){active=v;previous=0;if(active)resize()},
-   restart(){t=0;dirty=true;previous=0;running=true},
-   get running(){return running},toggle(){running=!running;if(running&&!loopDuration&&t>=11)t=0;entry=0;return running},
+   get running(){return running},toggle(){if(still)return running;running=!running;entry=0;dirty=true;previous=0;return running},
    labels(){
     if(direct)return showLabels
-    tags.hidden=legend.hidden=showLabels;showLabels=!showLabels
+    tags.hidden=showLabels;showLabels=!showLabels;legend.classList.toggle('numbered',showLabels)
     if(selected>=0)reset()
     needs=true;return showLabels
    }}

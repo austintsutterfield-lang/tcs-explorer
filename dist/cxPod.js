@@ -2,6 +2,9 @@ import * as T from './three.js'
 import {build,supply,hot} from './model.js'
 import {connections} from './cxConnections.js'
 import {fillRig} from './cxFill.js'
+import {loadbanks} from './cxLoadbanks.js'
+import {serviceRoute} from './cxHoses.js'
+import {valveMotion} from './cxValves.js'
 import {skid} from './cxSkid.js'
 import {hydroTech} from './cxTech.js'
 
@@ -25,14 +28,14 @@ function orig(){
 }
 export function pod(s){
  const group=new T.Group(),step=s.step,labels=[],ticks=[],paths=[]
- const primary=step===12&&s.primary,early=step<=9,flush=[3,4,5,6,8].includes(step)
+ const dual=step===12,loaded=step===14,early=step<=9,flush=[4,5,6,8].includes(step)
  const focus=step===10||step===12
  const setup=s.lineup==='open',restore=s.lineup==='restore'
  const filling=step===11&&!s.lineup, hydro=(step===2||step===12)&&!s.lineup
  const active=s.branch?branchName(s.branch):''
- let view=primary?[.29,.325,1]:focus?[-.51,.30,1]:step===11||step===6?[-.18,.56,-1]:[-.55,.54,-1],focusBox=null
+ let view=dual?[.31,.325,1]:focus?[-.51,.30,1]:step===11||step===6?[-.18,.56,-1]:[-.55,.54,-1],focusBox=null
  if(step===2&&hydro)view=[.43,.53,1]
- if(s.lineup)view=[-.45,.42,-1]
+ if(s.lineup)view=[-.32,.30,-1]
  const materials=new Map()
  function mesh(geo,c,p){
   if(!materials.has(c))materials.set(c,new T.MeshPhongMaterial({color:c,shininess:36,specular:0x454c53}))
@@ -49,16 +52,19 @@ export function pod(s){
  // velocity is shown in a closed leg, during a static test or on the tank.
  function mark(points,r,rate=1,mode='loop'){
   const pts=points.map(p=>p.isVector3?p:V(...p))
-  if(rate<=0||(!flush&&mode!=='fill'))return
+  if(rate<=0||(!flush&&!loaded&&mode!=='fill'))return
   const distances=[0]
   for(let j=1;j<pts.length;j++)distances.push(distances[j-1]+pts[j].distanceTo(pts[j-1]))
   const L=distances.at(-1)
   if(L<.16)return
-  paths.push({pts,r,rate,mode,distances,L,count:Math.max(1,Math.round(L/(r>.10?.94:.68)))})
+  const count=Math.max(1,Math.round(L/(r>.10?.94:.68)))
+  // Align whole-pod flow with the repeating twelve-second load cycle.
+  if(loaded)rate=Math.max(1,Math.round(12*rate*count/L))*L/(12*count)
+  paths.push({pts,r,rate,mode,distances,L,count})
  }
  function line(points,r,c,rate=0,mode='loop'){
   const path=new T.CatmullRomCurve3(points.map(p=>V(...p)),false,'centripetal')
-  const count=Math.max(24,points.length*5)
+  const count=Math.max(72,points.length*6)
   const m=mesh(new T.TubeGeometry(path,count,r,14,false),c)
   if(rate)mark(path.getSpacedPoints(count),r,rate,mode)
   return m
@@ -83,13 +89,13 @@ export function pod(s){
  // Hold the position indicators inside the defined test section. Drains,
  // expansion branch and external test boundary have independent states.
  const gate=(t,i)=>setup?smooth((t-.28*i)/.95):1
- const bypass=t=>setup?smooth((t-2.6)/1.3):restore?1-smooth((t-2.2)/1.6):1
+ const bypass=t=>loaded?0:setup?smooth((t-2.6)/1.3):restore?1-smooth((t-2.2)/1.6):1
  const sea=new T.Color(0x04ac93),amber=new T.Color(0xf89a32),auto=new T.Color(0x3778c0)
- const joint=connections(s)
+ const joint=connections(dual?{...s,primary:true,both:true}:s)
  group.add(joint.group);ticks.push(joint.update)
  for(const src of orig()){
   const {id,route}=src.userData
-  if(!primary&&id.startsWith('facility'))continue
+  if(!dual&&id.startsWith('facility'))continue
   if(focus&&!/^(cdu|facility|vent-|exp|buffer|supply|return|air|bypass|drain)/.test(id))continue
   const o=new T.Mesh(src.geometry,src.material.clone())
   o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale)
@@ -97,7 +103,7 @@ export function pod(s){
   group.add(o)
   const rack=/^(branch|ev|shut|rshut)[AB]/.test(id)
   const closed=!!active&&rack&&id.slice(-2)!==active
-  if(closed||(primary&&!/^(facility|cdu[AB])/.test(id))){
+  if(closed){
     if(!o.material.map)o.material.color.lerp(new T.Color(0xa5b7c1),.86)
   }
   const {layer}=src.userData
@@ -105,7 +111,7 @@ export function pod(s){
    const port=id==='drain'?drainBT:drainAS
    const pivot=V(port[0],port[1]+.34,port[2]-.217)
    ticks.push(t=>{
-    const use=step===6?(t<4||t>=6.55&&t<8):id==='drain'&&hydro&&!primary
+    const use=step===6?(t<4||t>=6.55&&t<8):id==='drain'&&hydro
     o.rotation.y=use?-Math.PI/2:0
     o.position.copy(pivot).applyQuaternion(o.quaternion).negate().add(pivot)
    })
@@ -129,7 +135,7 @@ export function pod(s){
     })
    }
    if(layer.startsWith('lamp'))ticks.push(t=>o.material.color.lerpColors(src.userData.original,sea,clamp(bypass(t)*7-Number(layer.slice(4)))))
-   if(route&&!primary){
+   if(route&&!loaded){
     // The original bypass stays installed. The path through it carries
     // flow as well as the eight temporary distribution jumpers.
     o.material.color.copy(sea)
@@ -139,11 +145,17 @@ export function pod(s){
    }
    continue
   }
-  if(!route||closed||primary)continue
+  if(!route||closed)continue
   const {path,r,c}=route
   const key=id.slice(-2)
   const frac=rack?.33+.064*Number(key[1]):id==='cdusupply'?.05:id==='supply'?.22:id==='return'?.73:.94
   fluid(o,frac)
+  if(loaded){
+   // Equipment mode orients its active pipe routes from the CDUs to the
+   // branches, then through the return header and back to the CDUs.
+   mark(path,r,rack?.68:.94)
+   continue
+  }
   if(!flush)continue
   if(id==='cdusupply'||id==='cdureturn'){
    // Header flow starts on the negative-Z side at the temporary hoses.
@@ -162,7 +174,15 @@ export function pod(s){
    const [x,y,z]=path[0],last=path.at(-1)
    mark([[x,S[1],z],[x,y,z],...path.slice(1),[last[0],R[1],z]],.119,Math.sqrt(s.flow.cduRate/335))
  }
- if(!focus){
+ if(loaded){
+  const banks=loadbanks(s)
+  group.add(banks.group);labels.push(...banks.labels);ticks.push(banks.update)
+  view=banks.view
+  for(const z of [1.82,-1.82]){
+   mark([[-5.98,2.95,z],[-5.98,S[1],z]],.119,.85)
+   mark([[-5.16,R[1],z],[-5.16,2.95,z]],.119,.85)
+  }
+ }else if(!focus){
   // The flexible U hangs from both ferrules, widening under its own
   // weight and rounding off with a continuous bend at the low point.
   for(let i=0;i<8;i++){
@@ -195,19 +215,18 @@ export function pod(s){
      flag.material=flag.material.clone()
      lamps.push(flag)
     }
-    const ev=mesh(new T.BoxGeometry(.244,.13,.03),teal,V(x+.266,3.104,z+d*.368))
-    ev.material=ev.material.clone()
     ticks.push(t=>{
      const f=gate(t,i)
      for(const flag of lamps){
       flag.rotation.z=d*(1-f)*Math.PI/2
       flag.material.color.lerpColors(amber,sea,f)
      }
-     ev.material.color.lerpColors(amber,sea,f).lerp(auto,restore?smooth((t-.23*i)/1.1):0)
+
     })
    }
   }
   if(s.lineup){
+   valveMotion(group,s,ticks)
    const handle=mesh(new T.BoxGeometry(.095,.06,.51),teal,V(5.79,5.891,0))
    handle.material=handle.material.clone()
    ticks.push(t=>{
@@ -219,9 +238,10 @@ export function pod(s){
   }
  }
  // The ET branch stays identifiable on the opposite collector end.
- if(step!==10&&!primary){
+ if(step!==10){
   collar([-5.16,4.15,3.76],[0,1,0],.099,.2,brass)
   const flag=mesh(new T.BoxGeometry(.38,.06,.085),0x244859,V(-5.16,4.15,3.89))
+  if(loaded)flag.rotation.z=Math.PI/2
   if(restore)ticks.push(t=>flag.rotation.z=smooth(t/1.2)*Math.PI/2)
  }
  function endPort(P,c){
@@ -239,7 +259,7 @@ export function pod(s){
   const world=([x,y,z])=>[rigX-x,y,-5.1-z]
   const addRun=(P,port,c,feed)=>{
    const a=world(port),b=endPort(P,c),x=P[0]
-   const p=[a,[a[0]-.27,a[1],a[2]],[x-(filling?1.15:.35),1.43,a[2]+.17],[x-(filling?1.15:.29),2.48,-4.12],[x-(filling?.45:0),3.48,-3.55],[x,b[1]-.17,-3.07],[x,b[1],-2.74],b]
+   const p=serviceRoute(a,b,x,filling,feed)
    line(feed?p:p.reverse(),filling?.05:.087,c,.88,filling?'fill':'loop')
    collar([a[0]-.037,a[1],a[2]],[1,0,0],filling?.065:.107,.13,steel)
   }
@@ -257,7 +277,7 @@ export function pod(s){
    outlet(drainBT,[0,1,0]);outlet(drainAS,[0,1,0])
    line([drainBT,[-2.81,.064,1.47],[-2.44,.062,1.58],[-1.55,.062,1.41],[-1.44,.062,-.1],[-1.37,.062,-2.82],[-1.56,.096,-3.58],[-1.68,.81,-4.1],[-1.65,1.79,-4.52],[-1.49,1.921,w[2]],[w[0]-.214,1.921,w[2]]],.047,waste,.82,'drain')
    line([drainAS,[-.747,4.24,.98],[-.56,3.56,.42],[-.414,2.7,-.65],[-.272,1.28,-1.61],[-.154,.33,-2.08],[.168,.105,-3.01],[.038,.29,-3.99],[-.021,1.72,-4.56],[-.328,1.921,w[2]],[w[0]+.214,1.921,w[2]]],.047,waste,.82,'drain')
-   labels.push(['Drain hoses',-.414,2.7,-.65],['Recovery tote',...w],['Chemical feed',...world(rig.dose)])
+   labels.push(['Fresh water',...world(rig.fresh)],['Drain hoses',-.414,2.7,-.65],['Recovery tote',...w],['Chemical feed',...world(rig.dose)])
   }else if(filling){
    labels.push(['PG25 tote',...world(rig.tote)],['Fill pump',...world(rig.pump)],['High vents',5.3,5.77,.42])
    const geo=new T.SphereGeometry(.067,12,8)
@@ -288,22 +308,30 @@ export function pod(s){
   }
  }
  if(hydro){
-  const cart=hydroTech(s)
-  const pos=primary?[-8.20,0,4.95]:[-.27,0,3.25]
-  cart.group.position.set(...pos);group.add(cart.group)
-  ticks.push(cart.update)
-  const at=([x,y,z])=>[x+pos[0],y,z+pos[2]]
-  const a=at(cart.port),b=primary?joint.primaryPort:drainBT
-  if(!primary)collar(b,[0,1,0],.063,.089,steel,12)
-  line(primary?[a,[a[0]+.32,a[1],a[2]],[-6.59,1.38,4.06],[-6.71,2.46,3.76],b]:
-    [a,[a[0]+.19,a[1],a[2]],[.939,.68,3.103],[.884,.218,2.855],[.56,.058,2.505],[-.061,.056,2.201],[-1.132,.052,1.943],[-1.96,.052,1.83],[-2.666,.052,1.68],[-2.81,.055,1.478],b],.039,ink)
-  if(step===2)labels.push(['Hydro pump',...at(cart.gauge)],['Drain port',...drainBT],['CDU bypass',-5.57,3.38,1.82])
-  else{
-   if(primary)labels.push(...joint.labels.slice(0,2),['Test pump',...at(cart.gauge)])
-   else labels.push(['Drain port',...drainBT],['Supply spool',-5.98,3.48,1.82],['Return spool',-5.16,3.48,1.82])
+  // Independent pumps, gauges and hoses. Both crews share the clock.
+  function crew(primary){
+   const circuit=primary?s.facility:s
+   const cart=hydroTech(circuit)
+   const pos=primary?[-8.44,0,4.99]:[-.27,0,3.25]
+   cart.group.position.set(...pos);group.add(cart.group)
+   ticks.push(t=>cart.update(circuit.phase==='repair'?0:t))
+   const at=([x,y,z])=>[x+pos[0],y,z+pos[2]]
+   const a=at(cart.port),b=primary?joint.primaryPort:drainBT
+   if(!primary)collar(b,[0,1,0],.063,.089,steel,12)
+   const route=primary?
+    [a,[-7.31,.90,4.99],[-7.09,1.06,4.93],[-7.05,1.42,4.71],[-7.29,2.04,4.12],[-7.38,2.55,3.54],[-7.31,2.82,3.40],[-7.16,2.90,3.37],b]:
+    [a,[.816,.90,3.25],[1.036,.784,3.18],[1.118,.54,3.055],[1.03,.255,2.906],[.74,.086,2.68],[.08,.061,2.357],[-1.08,.057,2.14],[-2.12,.061,1.93],[-2.56,.066,1.769],[-2.75,.060,1.615],[-2.81,.062,1.473],b]
+   line(route,.039,ink)
+   return at(cart.gauge)
   }
+  const secondary=crew(false)
+  if(dual){
+   const facility=crew(true)
+   labels.push(['Primary test',...facility],['Isolation valves',...joint.labels[0].slice(1)],['Secondary test',...secondary],['Drain port',...drainBT])
+  }else labels.push(['Hydro pump',...secondary],['Drain port',...drainBT],['CDU bypass',-5.57,3.38,1.82])
   if(s.fault){
-   const q=step===2?({clamp:[-4.76,4.48,-.43],weld:[-3.75,4.48,-.43],gasket:[5.54,4.47,-.42]})[s.leak]:primary?joint.joint:[joint.joint[0],joint.joint[1],Math.abs(joint.joint[2])]
+   const q=step===2?({clamp:[-4.76,4.48,-.43],weld:[-3.75,4.48,-.43],gasket:[5.54,4.47,-.42]})[s.leak]:
+    ({weld:[-5.16,3.448,1.94],gasket:[-5.98,2.88,1.998],clamp:[-5.98,3.96,1.998]})[s.leak]
    labels[labels.length-1]=[s.phase==='repair'?'Repair point':s.phase==='retest'?'Retested joint':'Leak',...q]
    const geo=new T.SphereGeometry(.063,10,7)
    for(let j=0;j<5;j++){
@@ -319,8 +347,11 @@ export function pod(s){
  if(step===10)labels.push(...joint.labels)
  if(focus){
   // Keep the connecting pipework in context while framing the CDU bay.
-  focusBox=primary?[[-8.95,0,-2.95],[-4.66,5.94,5.4]]:[[-6.89,0,step===10?-3.1:-4.75],[-4.1,5.82,3.2]]
-  if(step===12&&!primary){view=[.32,.34,1];focusBox=[[-6.97,0,-2.93],[1.24,5.96,4.6]]}
+  focusBox=dual?[[-9.4,0,-2.8],[1.25,5.98,5.45]]:[[-6.89,0,-3.1],[-4.1,5.82,3.2]]
+ }
+ if(restore){
+  view=[-.32,.235,-1]
+  focusBox=[[.03,.95,-2.7],[6.32,6.06,2.65]]
  }
  // Compact instanced directional collars. Their direction comes from the
  // oriented source path, including the return hose and both manifolds.

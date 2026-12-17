@@ -16,8 +16,8 @@ export const stages = [
   'A visible leak puts the test on hold. The crew makes the boundary safe before repair and retest.',
   'Check the rated test connection, test drawing, venting, relief protection, exclusion zone and pressure limits. Record the hold, temperature and inspection results.'],
  [4,'Flush the pod','Circulation','Temporary flush skid','Loaded filter',
-  'Follow the flow from the skid through the hanging hoses and back to the return filter. Choose a branch to see its path. The far-end bypass stays open.',
-  'The return filter catches loose debris before it reaches the CDUs. Flushing each branch also clears the pipe beyond the last takeoff.',
+  'Trace the flow through a hanging hose and the open end bypass. Switch to the pipe cutaway to see debris wash off the wall and collect on the return screen.',
+  'A return screen catches loose chips before they reach the CDUs. Flushing each branch helps clear debris that could otherwise block a valve or cold plate.',
   'Debris builds up on the filter and slows circulation through the pod.',
   'Check the skid connections opposite the expansion tank, each branch, the two CDU U-bends and the end bypass. Verify the filter and flush records against the approved plan.'],
  [5,'Chemical cleaning','Cleaning','Stainless pipe','',
@@ -26,7 +26,7 @@ export const stages = [
   '',
   'Confirm material compatibility, coverage, contact time and treatment records against the approved cleaning method.'],
  [6,'Intermediate rinse','Drain and rinse','Fluid recovery','',
-  'The crew drains spent cleaner from multiple ports into the recovery tank, rinses the pod and drains it again. After rinse acceptance, the skid adds passivation chemicals to a fresh fill.',
+  'The brown hoses carry spent cleaner from two drains to the recovery tank. Fresh water enters through the separate blue hose. After the rinse and drain, the skid adds passivation chemicals to a fresh fill.',
   'Cleaner left in low points can change the chemistry of the passivation bath.',
   '',
   'Check each drain path, the waste collection record and rinse results. Confirm the fresh fill, chemical addition and treatment record against the approved plan.'],
@@ -50,16 +50,26 @@ export const stages = [
   'Two samples can look alike even when their results differ. The lab report determines whether the glycol meets the project requirements.',
   '',
   'Check sample location, date, batch, custody and lab results. Compare glycol concentration, pH, inhibitor condition and any specified cleanliness checks with the approved fluid and equipment limits.'],
- [12,'Final hydrostatic tests','Two circuits','Final connections','Leak',
-  'The primary test covers the CDU connections up to the closed isolation valves on the large facility headers. The secondary test covers the new TCS supply and return joints.',
-  'Each circuit has its own test boundary and pressure limits. Both need a separate record.',
+ [12,'Final hydrostatic tests','Two circuits','Independent tests','TCS leak',
+  'Two technicians test separate circuits. The primary pump tests up to the closed isolation valves on the facility headers. The secondary pump connects at the low drain to test the new CDU joints.',
+  'Each circuit needs its own gauge and record. Concurrent testing requires an approved procedure that protects the heat exchanger against excessive differential pressure.',
   'The affected circuit stays on hold until the crew corrects the leak and witnesses a successful retest.',
   'Verify each approved test medium, boundary and pressure, including the allowable differential across the heat exchanger. Use the approved sequence for the installed CDUs. Record both tests.'],
  [11,'Restore the valves','Reinstatement','Operating lineup','',
-  'After both tests are accepted and test pressure is safely relieved, the crew removes the test equipment and clears the manual overrides. The end bypass stays installed and returns to automatic control.',
+  'After test acceptance and safe pressure release, the crew clears the overrides. Watch the energy valves move off full open and the end bypass return to automatic control.',
   'A valve left in manual can divert flow or prevent the controls from responding to demand.',
   '',
-  'Compare each valve with the approved operating lineup. Check the drains, vents, control modes and position feedback. The bypass is shown closed under normal demand in this example.','restore']
+  'Compare each valve with the approved operating lineup. Check the drains, vents, control modes and position feedback. The bypass is shown closed under normal demand in this example.','restore'],
+ [13,'Start the CDUs','Startup','CDU controls','',
+  'The technician checks the approved settings for supply temperature and differential pressure, then enables each CDU at the touch panel.',
+  'The controllers regulate coolant temperature and pump speed. Confirm a stable response before applying heat.',
+  '',
+  'Use the installed manufacturer’s startup procedure. Verify the approved valve positions, fluid acceptance, permissives, alarms and actual readings for both CDUs. The panel is illustrative.'],
+ [14,'Load bank testing','Heat load','Two independent rows','',
+  'Each row feeds one load bank. The blue hoses connect to its supply header. The orange hoses carry warmed coolant from its return header back to the CDUs.',
+  'A controlled heat load lets the team check cooling performance and stability before the IT racks arrive.',
+  '',
+  'Confirm the temporary connections, flow paths and protective interlocks. Compare measured load, temperatures, flow and alarms with the approved test plan for each bank. This animation illustrates the sequence.']
 ].map(([step,title,phase,subject,defect,body,why,problem,check,lineup])=>({step,title,phase,subject,defect,body,why,problem,check,lineup}))
 
 export const impacts={
@@ -78,5 +88,6 @@ export const references=[
  ['Lenovo • RM100','An OEM example of fluid management. Follow the installed equipment’s own requirements.'],
  ['OCP • Modular TCS','Fluid specifications, material compatibility and system interfaces.'],
  ['ASHRAE Handbook • Secondary coolants','Fluid maintenance and analysis of inhibited glycol solutions.'],
+ ['Vertiv • CoolChip CDU 121','An example of supply temperature and pump control settings in a CDU commissioning guide.'],
  ['HSE • GS4','Pressure testing hazards, stored energy, hose restraint and safe pressure release.']
-].map(([title,body],i)=>({title,body,url:["https://www.asme.org/codes-standards/find-codes-standards/b31-9-building-services-piping","https://www.asme.org/codes-standards/find-codes-standards/b31-3-process-piping","https://www.asme.org/codes-standards/find-codes-standards/bpvc-ix-bpvc-section-ix-welding-brazing-fusing-qualifications","https://store.astm.org/a0380_a0380m-25.html","https://store.astm.org/a0967_a0967m-25.html","https://www.opencompute.org/documents/ocp-document-submission-guidelines-for-pre-commission-preparation-of-technology-cooling-system-tcs-row-manifolds-revq-pdf-1/","https://pubs.lenovo.com/hdc_rackcabinet/rm100_user_guide.pdf","https://www.opencompute.org/documents/ocp-modular-tcs-rev-1-final-2025-pdf/","https://handbook.ashrae.org/Handbooks/F21/IP/f21_ch31/f21_ch31_ip.aspx","https://www.hse.gov.uk/pubns/gs4.pdf"][i]}))
+].map(([title,body],i)=>({title,body,url:["https://www.asme.org/codes-standards/find-codes-standards/b31-9-building-services-piping","https://www.asme.org/codes-standards/find-codes-standards/b31-3-process-piping","https://www.asme.org/codes-standards/find-codes-standards/bpvc-ix-bpvc-section-ix-welding-brazing-fusing-qualifications","https://store.astm.org/a0380_a0380m-25.html","https://store.astm.org/a0967_a0967m-25.html","https://www.opencompute.org/documents/ocp-document-submission-guidelines-for-pre-commission-preparation-of-technology-cooling-system-tcs-row-manifolds-revq-pdf-1/","https://pubs.lenovo.com/hdc_rackcabinet/rm100_user_guide.pdf","https://www.opencompute.org/documents/ocp-modular-tcs-rev-1-final-2025-pdf/","https://handbook.ashrae.org/Handbooks/F21/IP/f21_ch31/f21_ch31_ip.aspx","https://www.vertiv.com/49310a/globalassets/shared/vertiv-coolchip-cdu-121-installation-and-commissioning-guide-sl-802772.pdf","https://www.hse.gov.uk/pubns/gs4.pdf"][i]}))
