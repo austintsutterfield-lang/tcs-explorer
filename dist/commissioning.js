@@ -29,11 +29,12 @@ function fresh(page){
 }
 // Labels show the five work phases. Each section contains a direct
 // navigation target for every demonstration in that phase.
-const phases=[['Pressure tests',1,3],['Cleaning',4,7],['Fill & sample',8,10],['Verification',11,12],['Startup & load',13,14]]
+const phases=[['Pressure tests',1,3],['Cleaning',4,8],['Fill & sample',9,11],['Verification',12,13],['Startup & load',14,15]]
 const sequence=phases.map(([name,first,last])=>{
  const segment=stages.slice(first-1,last).map(({title},i)=>action('go-'+(first+i),'<i></i>','cxStop',`aria-label="Stage ${first+i} · ${title}" title="${title}"`)).join('')
  return `<div class="cxSection" data-start="${first}" data-end="${last}"><span>${name}</span><div>${segment}</div></div>`
 }).join('')
+const dryPage=stages.findIndex(s=>s.step===15)+1
 const configGroups=[
  ['Pressure tests',[
   ['airTest','Pneumatic FAT · psig',.01,10000],['airHold','FAT hold · min',.01,10000],
@@ -42,7 +43,7 @@ const configGroups=[
 export function commissioning(resizeEquipment){
  const root=document.getElementById('cx'),resume=document.getElementById('cxResume'),main=document.querySelector('main')
  const q=x=>root.querySelector(x)
- let state=fresh(1),cfg={...defaults},beforeImpact=false
+ let state=fresh(1),cfg={...defaults},beforeImpact=false,skipDrying=false
  root.innerHTML=`<div class="cxTop">
  <div class="cxBrand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#123b51" stroke="none" d="M18 1 33 9.5V26L18 35 3 26V9.5Z"/><path stroke="#68e4d3" stroke-width="3" d="m10 14 8-4.5 8 4.5-8 4.5-8-4.5Zm0 6 8 4.5 8-4.5"/></svg>TCS Explorer</div>
  <div class="cxModes">${action('equipment','Equipment')}${action('guide','Commissioning','isActive')}</div>
@@ -71,6 +72,7 @@ export function commissioning(resizeEquipment){
   if(s.lineup==='open')return t<4?'Opening the branch valves and bypass':'Manual open · flow paths connected'
   if(s.lineup==='restore')return t<3?'Energy valves returning to automatic control':t<4?'Releasing the end bypass':'Automatic control · valves modulating'
   if(s.debris)return t<2?'Water lifts loose debris':t<6?'Flow carries chips toward the screen':'Debris collects on the return screen'
+  if(s.step===15)return t<2?'Rinse water remains at low points':t<5?'Dry gas sweeps through the piping':t<8?'Moisture leaves through the outlet':t<10.25?'Checking dryness and sealing the ports':'Piping sealed until tie-in'
   if(s.step===13)return ['Reviewing the approved profile','Setting supply temperature','Setting differential pressure','Enabling CDU A','Enabling CDU B','Both CDUs running'][Math.min(5,Math.floor(t/2))]
   if(s.step===14)return t<2?'Circulating through both banks':t<6?'Adding heat to both rows':t<9?'Holding the test load':'Reducing the heat load'
   if(s.step===1)return t<3?'Air compressor connected':t<3.5?'Test section isolated':t<4.5?'Relieving pressure on the hose side':t<5?'Hose side verified at zero':t<6?'Removing the air hose':'Hose removed · gauge remains on test'
@@ -116,7 +118,7 @@ export function commissioning(resizeEquipment){
  }
  function sync(){
   const s=state
-  const current=stages[s.page-1],impact=impacts[s.impact],name=impact?impact[0]:s.debris?'Pipe cutaway':current.subject
+  const current=stages[s.page-1],impact=impacts[s.impact],name=impact?impact[0]:s.step===15?(s.whole?'CDUs bypassed':'Stainless pipe'):s.debris?'Pipe cutaway':current.subject
   const example=!impact&&!s.lineup&&[1,2].includes(s.step)?' · '+s.target+' psig example':''
   const cap=impact?'Contamination':current.phase
   q('.cxHead').innerHTML=`<div class="cxSubject"><b></b>${name}${example}</div>`+
@@ -150,7 +152,7 @@ export function commissioning(resizeEquipment){
    if(active)q('.cxCompact').innerHTML=el.firstChild.textContent+icon('down')
   })
   root.querySelectorAll('.cxStop').forEach((b,i)=>{
-    b.classList.toggle('past',i+1<s.page)
+    b.classList.toggle('past',i+1<s.page&&!(skipDrying&&i+1===dryPage))
     b.setAttribute('aria-current',s.page===i+1?'step':'false')
   })
   btn('prev').disabled=s.page===1&&!s.impact
@@ -188,8 +190,9 @@ export function commissioning(resizeEquipment){
     (s.fault?choice('leak',[['clamp','Clamp'],['weld','Weld'],['gasket','Gasket']],s.leak)+action('repair',s.phase==='test'?'Show safe repair state':s.phase==='repair'?'Watch retest':'Replay leak','cxAction'):'')+
     action('settings','Test pressure and duration'+icon('arrow'),'cxLink')+(k===1?action('refs','FAT standards'+icon('arrow'),'cxLink'):'')
   }
+  if(k===15)return choice('dry',[['pipe','Pipe cutaway'],['pod','Whole pod']],s.whole?'pod':'pipe')
   if(k===4||k===8){
-   const mode=k===4?choice('flush',[['pod','Whole pod'],['debris','Debris cutaway']],s.debris?'debris':'pod'):''
+   const mode=k===4?choice('flush',[['pod','Whole pod'],['debris','Debris cutaway']],s.debris?'debris':'pod'):action('ready','PG25 ready · Skip drying'+icon('right'),'cxAction')
    if(s.debris)return mode
    return mode+`<div class="cxRow"><label for="cxBranch">Flush path</label><select id="cxBranch">${Array.from({length:9},(_,i)=>`<option value="${i}" ${s.branch===i?'selected':''}>${i?'Branch '+branchName(i):'All branches'}</option>`).join('')}</select></div>`+
     '<div class="cxFlowKey"><span>Supply</span><span>Hose loop</span><span>Return</span></div>'
@@ -205,7 +208,7 @@ export function commissioning(resizeEquipment){
  function modal(kind){
   const title={stages:'All stages',settings:'Simulation settings',refs:'References and limits'}[kind]
   let content=''
-  if(kind==='stages')content=stages.map((s,i)=>action('go-'+(i+1),`<span>${pad(i+1)}</span>${s.title}${icon('arrow')}`,'cxStageLink '+(state.page===i+1?'selected':''))).join('')
+  if(kind==='stages')content=stages.map((s,i)=>action('go-'+(i+1),`<span>${pad(i+1)}</span>${s.title}${s.step===15?' · If delayed':''}${icon('arrow')}`,'cxStageLink '+(state.page===i+1?'selected':''))).join('')
   if(kind==='refs')content=`<p>This walkthrough illustrates one project sequence. It cannot authorize a pressure test, chemical treatment or equipment startup.</p>
    <p>The inspection and test plan defines factory acceptance. Have the design authority confirm the governing code, edition, jurisdiction, test boundaries and OEM limits. The ASME references describe different scopes.</p>`+
    references.map(({title,body,url})=>`<a href="${url}" target="_blank" rel="noopener noreferrer"><b>${title} ↗</b>${body}</a>`).join('')+
@@ -230,9 +233,10 @@ export function commissioning(resizeEquipment){
    }
   }
  }
- function go(n){
+ function go(n,skip=false){
   if(n<1||n>stages.length)return
   dialog.close()
+  skipDrying=skip
   state=fresh(n)
   read.scrollTop=0;show()
   read.querySelector('h1').focus({preventScroll:true})
@@ -258,9 +262,12 @@ export function commissioning(resizeEquipment){
    for(const input of q('#cxForm').querySelectorAll('input'))input.value=defaults[input.name]??''
    return
   }
+  if(id==='ready'&&s.page===dryPage-1){go(dryPage+1,true);return}
   if(id==='prev'||id==='next'){
    if(s.impact){back();return}
-   go(id==='prev'?s.page-1:s.page%stages.length+1);return
+   let n=id==='prev'?s.page-1:s.page%stages.length+1
+   if(n===dryPage&&skipDrying)n=dryPage-1
+   go(n,skipDrying&&n>dryPage);return
   }
   if(id==='equipment'){changeMode(false);return}
   if(id==='guide'){modal('stages');return}
@@ -278,6 +285,7 @@ export function commissioning(resizeEquipment){
     if(s.step===4)s.filter=s.fault?'loaded':'clean'
    }
   }
+  if(key==='dry'){s.whole=part==='pod';show();return}
   if(key==='flush'){s.debris=part==='debris';s.fault=false;s.filter='clean';show();return}
   if(id==='surface'){s.compare=!s.compare;show();return}
   if(key==='sample'){s.compare=part==='results';show();return}

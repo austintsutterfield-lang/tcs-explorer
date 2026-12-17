@@ -1,6 +1,7 @@
 import * as T from './three.js'
 import {build,supply,hot} from './model.js'
 import {connections} from './cxConnections.js'
+import {dryingKit} from './cxDrying.js'
 import {fillRig} from './cxFill.js'
 import {loadbanks} from './cxLoadbanks.js'
 import {serviceRoute} from './cxHoses.js'
@@ -28,13 +29,14 @@ function orig(){
 }
 export function pod(s){
  const group=new T.Group(),step=s.step,labels=[],ticks=[],paths=[]
- const dual=step===12,loaded=step===14,early=step<=9,flush=[4,5,6,8].includes(step)
+ const drying=step===15,dual=step===12,loaded=step===14,early=step<=9||drying,flush=[4,5,6,8].includes(step)
  const focus=step===10||step===12
  const setup=s.lineup==='open',restore=s.lineup==='restore'
  const filling=step===11&&!s.lineup, hydro=(step===2||step===12)&&!s.lineup
  const active=s.branch?branchName(s.branch):''
  let view=dual?[.31,.325,1]:focus?[-.51,.30,1]:step===11||step===6?[-.18,.56,-1]:[-.55,.54,-1],focusBox=null
  if(step===2&&hydro)view=[.43,.53,1]
+ if(drying){view=[-.37,.49,-1];focusBox=[[-7.48,0,-6.04],[6.02,6.36,3.86]]}
  if(s.lineup)view=[-.32,.30,-1]
  const materials=new Map()
  function mesh(geo,c,p){
@@ -52,7 +54,9 @@ export function pod(s){
  // velocity is shown in a closed leg, during a static test or on the tank.
  function mark(points,r,rate=1,mode='loop'){
   const pts=points.map(p=>p.isVector3?p:V(...p))
-  if(rate<=0||(!flush&&!loaded&&mode!=='fill'))return
+  if(rate<=0||(!flush&&!loaded&&!drying&&mode!=='fill'))return
+  // The dry purge is a visual sweep, independent of the liquid skid curve.
+  if(drying)rate=r>.095?1.45:1.08
   const distances=[0]
   for(let j=1;j<pts.length;j++)distances.push(distances[j-1]+pts[j].distanceTo(pts[j-1]))
   const L=distances.at(-1)
@@ -70,6 +74,12 @@ export function pod(s){
   return m
  }
  function fluid(m,progress){
+  if(drying){
+   const mat=m.material
+   const steel=new T.Color(0x7495a9),gas=new T.Color(0x088e9e)
+   ticks.push(t=>mat.color.copy(steel).lerp(gas,smooth((t-2-2.35*progress)/.86)*(1-smooth((t-7.35-progress)/.88))))
+   return
+  }
   if(step!==6&&!filling&&step!==5)return
   const mat=m.material,base=mat.color.clone()
   const empty=new T.Color(0xbfcdd4),spent=new T.Color(0xb8803d),rinse=new T.Color(0x2e9ccd),pass=new T.Color(0x008e81)
@@ -156,7 +166,7 @@ export function pod(s){
    mark(path,r,rack?.68:.94)
    continue
   }
-  if(!flush)continue
+  if(!flush&&!drying)continue
   if(id==='cdusupply'||id==='cdureturn'){
    // Header flow starts on the negative-Z side at the temporary hoses.
    // The leg beyond the main junction always carries only CDU A flow.
@@ -250,6 +260,12 @@ export function pod(s){
    collar([x,y,z-.21],[0,0,1],.133,.068,steel)
    collar([x,y,z-.269],[0,0,1],.104,.06,ink)
    return [x,y,z-.29]
+ }
+ if(drying){
+  const kit=dryingKit(endPort(S,steel),endPort(R,steel))
+  group.add(kit.group);ticks.push(kit.update)
+  for(const [path,r] of kit.paths)mark(path,r)
+  labels.push(...kit.labels,['Low point',4.22,1.15,-2.106])
  }
  if(flush||filling){
   const rig=filling?fillRig(s):skid(s)
@@ -364,7 +380,7 @@ export function pod(s){
    const draining=step===6&&(t<4||t>=6.55&&t<8)
    for(const p of paths){
     const {pts,r,rate,mode,distances,L,count}=p
-    const moving=mode==='drain'?draining:mode==='fill'?t<5.2:step!==6||t>=4.8&&t<6.55||t>=9.8
+    const moving=drying?t>=2&&t<8:mode==='drain'?draining:mode==='fill'?t<5.2:step!==6||t>=4.8&&t<6.55||t>=9.8
     if(!moving)continue
     for(let j=0;j<count;j++){
      const d=((t*rate+j*L/count)%L)

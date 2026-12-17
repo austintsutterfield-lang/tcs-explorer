@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {stages} from '../dist/cxGuide.js'
 import {Group,Vector3,CatmullRomCurve3} from '../dist/three.js'
+import {dryDetail} from '../dist/cxDryDetail.js'
+import {dryingKit} from '../dist/cxDrying.js'
 import {loadbanks} from '../dist/cxLoadbanks.js'
 import {valveMotion} from '../dist/cxValves.js'
 import {serviceRoute} from '../dist/cxHoses.js'
@@ -57,19 +59,23 @@ near(testTrace({step:12,fault:true,phase:'repair'},12),0)
 near(testTrace({step:12,fault:true,phase:'retest'},11),1)
 // The guide can reuse a model with a different valve lineup. Keep the
 // view order and treatment sequence stable even when the text changes.
-assert.equal(stages.length,14)
-assert.deepEqual(stages.map(s=>s.step),[1,2,2,4,5,6,8,10,11,9,12,11,13,14])
+assert.equal(stages.length,15)
+assert.deepEqual(stages.map(s=>s.step),[1,2,2,4,5,6,8,15,10,11,9,12,11,13,14])
 assert.equal(stages[1].lineup,'open')
-assert.equal(stages[11].lineup,'restore')
+assert.equal(stages[12].lineup,'restore')
 assert.equal(stages[2].lineup,undefined)
 assert.equal(stages[4].defect,'')
 assert.match(stages[5].title,/rinse/i)
-assert.match(stages[8].body,/255-gallon/)
-assert.match(stages[9].title,/glycol quality/i)
-assert.match(stages[10].title,/hydrostatic/i)
-assert.match(stages[10].body,/primary/i)
-assert.match(stages[10].body,/secondary/i)
-for(const step of [2,3,4,5,6,8]){
+assert.match(stages[6].title,/final flush/i)
+assert.match(stages[7].title,/dry/i)
+assert.match(stages[7].phase,/delayed/i)
+assert.match(stages[8].title,/connect/i)
+assert.match(stages[9].body,/255-gallon/)
+assert.match(stages[10].title,/glycol quality/i)
+assert.match(stages[11].title,/hydrostatic/i)
+assert.match(stages[11].body,/primary/i)
+assert.match(stages[11].body,/secondary/i)
+for(const step of [2,3,4,5,6,8,15]){
  const {uPaths}=connections({step})
  assert.equal(uPaths.length,2)
  for(const [i,path] of uPaths.entries()){
@@ -79,6 +85,33 @@ for(const step of [2,3,4,5,6,8]){
   near(path[0][2],path.at(-1)[2])
   assert(path.every(point=>point[1]>3),'Bypass clears the protected roof connections')
  }
+}
+// Drying is optional between the accepted rinse and the CDU tie-in.
+// Droplets and the pool disappear before any storage covers move.
+const detail=dryDetail({})
+const pool=detail.group.children.find(m=>m.geometry?.type==='PlaneGeometry')
+const covers=detail.group.children.filter(m=>m.userData.ignoreFit)
+assert(covers.length>=2)
+const wet=pool.geometry.attributes.position.array.slice()
+for(const [t,water,sealed] of [[0,true,false],[5,true,false],[8,false,false],[11,false,true],[0,true,false]]){
+ detail.update(t)
+ assert.equal(pool.visible,water)
+ assert(covers.every(c=>c.visible===sealed))
+ const positions=pool.geometry.attributes.position.array
+ assert(positions.every(Number.isFinite))
+ if(t===5)assert.notDeepEqual(positions,wet)
+ if(t===0)assert.deepEqual(positions,wet)
+}
+const inlet=[-5.98,4.6,-2.44],outlet=[-5.16,5.28,-2.44]
+const kit=dryingKit(inlet,outlet)
+const [[feed],[vent]]=kit.paths
+assert(feed.at(-1).distanceTo(new Vector3(...inlet))<1e-6)
+assert(vent[0].distanceTo(new Vector3(...outlet))<1e-6)
+assert(vent.at(-1).x>10)
+assert(feed.every(a=>vent.every(b=>a.distanceTo(b)>.14)))
+for(const [t,num] of [[4,1],[11,2],[0,1]]){
+ kit.update(t)
+ assert.equal(kit.group.children.filter(o=>o.visible).length,num)
 }
 const swap=connections({step:10,tie:'animate'})
 const visible=scene=>scene.group.children.filter(o=>o.visible).length
@@ -90,8 +123,8 @@ for(const step of [11,12])assert.equal(connections({step}).uPaths.length,0)
 const fws=connections({step:12,primary:true})
 const [[,valve],[,main]]=fws.labels
 assert(main<valve&&valve<fws.primaryPort[0],'The test connection is on the CDU side of the valve')
-assert.match(stages[12].title,/start.*CDU/i)
-assert.match(stages[13].title,/load bank/i)
+assert.match(stages[13].title,/start.*CDU/i)
+assert.match(stages[14].title,/load bank/i)
 
 // Position flags should rotate on both rows, then start from the original
 // position again. Assert the angle of the needle, not just the indicator color.
@@ -139,4 +172,4 @@ banks.update(3.4)
 assert.notDeepEqual(arrows.instanceMatrix.array,initial)
 banks.update(12)
 assert.deepEqual(arrows.instanceMatrix.array,initial)
-console.log('Commissioning sequence, interfaces, EVs, hoses, flow, pressure traces and both load banks passed.')
+console.log('Commissioning sequence, drying, interfaces, EVs, hoses, flow, pressure traces and both load banks passed.')

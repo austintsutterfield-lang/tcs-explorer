@@ -129,8 +129,8 @@ function studSet(parent,xs,y,z,dir){
 }
 function overhead(group,s,moving,labels,primary){
  const spans=assembly(),uPaths=[]
- const before=s.step<10||(s.step===10&&s.tie==='before')
- const after=s.step>10||(s.step===10&&s.tie==='after')
+ const before=s.step===15||s.step<10||(s.step===10&&s.tie==='before')
+ const after=(s.step>10&&s.step!==15)||(s.step===10&&s.tie==='after')
  for(const z of trains){
   const dir=Math.sign(z),cap=assembly(),u=assembly(),spool=assembly()
   for(const [x,h,c] of [[sx,supplyY,cold],[rx,returnY,warm]]){

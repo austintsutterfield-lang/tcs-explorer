@@ -1,6 +1,7 @@
 import * as T from './three.js'
 import {hydro} from './cxHydro.js'
 import {pod} from './cxPod.js'
+import {dryDetail} from './cxDryDetail.js'
 import {debris} from './cxDebris.js'
 import {sampleScene,startup} from './cxTech.js'
 import {glycol} from './cxGlycol.js'
@@ -120,16 +121,16 @@ export function makeView(host,onTick){
   still=!s.impact&&(s.compare||step===10&&s.tie!=='animate'||s.phase==='repair')
   // Recirculation and downstream animations already repeat continuously.
   // Fade finite demonstrations at the seam rather than reversing the work.
-  const lengths={1:13,2:13,5:8,6:14,9:6.6,10:8.2,11:9,12:13,13:12,14:12}
+  const lengths={1:13,2:13,5:8,6:14,9:6.6,10:8.2,11:9,12:13,13:12,14:12,15:12}
   loopDuration=s.impact||still?0:s.debris?9:s.lineup?6.8:lengths[step]||0
   fadeLoop=loopDuration>0&&step!==14&&!reduced
   canvas.style.opacity='1'
   host.parentElement.classList.toggle('cxStill',still)
   direct=!s.impact&&s.compare&&!s.whole
-  const fullPod=!s.impact&&!s.debris&&![1,7,9,10,12,13].includes(step)&&(step!==5||s.whole)
+  const fullPod=!s.impact&&!s.debris&&![1,7,9,10,12,13].includes(step)&&(![5,15].includes(step)||s.whole)
   closeUp=s.lineup?3.5:step===14?2.25:step===13?1.85:fullPod?3.1:step===9?1.78:2.1
   model=s.impact?impact(s):s.debris?debris(s):step===13?startup(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
-    step===6&&s.compare?surface({...s,step:7}):step===5&&!s.whole?surface(s):pod(s)
+    step===15&&!s.whole?dryDetail(s):step===6&&s.compare?surface({...s,step:7}):step===5&&!s.whole?surface(s):pod(s)
   scene.add(model.group)
   tags.replaceChildren();legend.replaceChildren()
   tags.hidden=!showLabels&&!direct;legend.hidden=direct
@@ -153,7 +154,7 @@ export function makeView(host,onTick){
     return {pos,tag,key,offset}
   })
   if(!keep||az===undefined||selected>=0||tween)reset()
-  const end=s.debris?7:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
+  const end=step===15?4.8:s.debris?7:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
   t=running?0:end;model.update(t);resize()
   entry=!reduced&&!keep&&running?performance.now():0
   if(entry)host.animate([{opacity:.15},{opacity:1}],{duration:360,easing:'ease-out'})
