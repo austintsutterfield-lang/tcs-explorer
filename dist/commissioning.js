@@ -1,6 +1,6 @@
 import {stages,impacts,references} from './cxGuide.js'
 import {makeView} from './cxView.js'
-import {defaults,solve,testTrace,labCheck} from './cxMath.js'
+import {defaults,solve,testTrace} from './cxMath.js'
 
 const glyph={
  cube:'m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
@@ -21,18 +21,16 @@ const pad=n=>String(n).padStart(2,'0')
 const format=(n,d=0)=>n.toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:d})
 const expand=(title,body,open=false)=>`<details ${open?'open':''}><summary>${title}${icon('down')}</summary><div>${body}</div></details>`
 const choice=(id,values,value)=>`<div class="cxChoice">${values.map(([key,title])=>action(id+'-'+key,title,'','aria-pressed="'+(value===key)+'"')).join('')}</div>`
-const metrics=rows=>`<div class="cxMetrics">${rows.map(([label,value])=>`<div>${label}<b>${value}</b></div>`).join('')}</div>`
-const fresh=step=>({step,fault:false,branch:0,filter:'clean',dosing:false,sample:step===9,compare:step===7,primary:step===12,tie:'animate',whole:false,leak:'clamp',phase:'test',lab:'pending',impact:'',review:0,custom:false})
+// Keep the visible page number independent of the 3D scene used to render it.
+function fresh(page){
+ const {step,lineup}=stages[page-1]
+ return {page,step,lineup,fault:false,branch:0,filter:'clean',sample:step===9,sampleID:'PG25-009',
+   compare:false,primary:step===12,tie:'animate',whole:false,leak:'clamp',phase:'test',impact:'',auto:true}
+}
 const configGroups=[
- ['Flush model',[
-  ['head','Pump shutoff head · kPa',10,180],['bore','Branch bore · mm',20,100],['length','Branch length · m',1,100],['headerID','Header bore · mm',100,350],['headerLength','Total header length · m',2,500],['skidLitres','Skid and hoses · L',1,3000],['efficiency','Capture per pass · %',0,100],['elapsed','Recirculation · min',0,1440],['velocity','Minimum branch velocity · m/s',0,100]]],
  ['Pressure tests',[
   ['airTest','Pneumatic FAT · psig',.01,10000],['airHold','FAT hold · min',.01,10000],
   ['test','TCS test pressure · psig',.01,10000],['hold','TCS hold · min',.01,10000],['facilityTest','Facility test · psig',.01,10000],['facilityHold','Facility hold · min',.01,10000]]],
- ['Treatment records',[
-  ['cleanPct','Cleaner · % by mass',0,100],['cleanTemp','Cleaning · °C',0,100],['cleanTime','Contact · min',0,10000],['passPct','Passivant · % by mass',0,100],['passTemp','Passivation · °C',0,100],['passTime','Contact · min',0,10000]]],
- ['Sample review',[
-  ['rinseMax','Rinse limit · µS/cm',0,1e7],['rinseResult','Rinse reading · µS/cm',0,1e7]]]
 ]
 export function commissioning(resizeEquipment){
  const root=document.getElementById('cx'),resume=document.getElementById('cxResume'),main=document.querySelector('main')
@@ -63,18 +61,36 @@ export function commissioning(resizeEquipment){
  }
  function cue(t){
   const s=state
+  if(s.lineup==='open')return t<4?'Opening the branch valves and bypass':'Manual open · flow paths connected'
+  if(s.lineup==='restore')return t<4?'Clearing the manual overrides':'Operating lineup · bypass in auto'
   if(s.step===1)return t<3?'Air compressor connected':t<3.5?'Test section isolated':t<4.5?'Relieving pressure on the hose side':t<5?'Hose side verified at zero':t<6?'Removing the air hose':'Hose removed · gauge remains on test'
-  if(s.step===6)return t<4?'Recovering spent cleaner from the pod':t<6.55?'Rinsing the headers and branches':t<8?'Draining the rinse water':t<9.8?'Refilling the drained loop':'Adding passivation chemicals'
-  if(s.step===9)return s.lab!=='pending'||s.fault||t>=4?'Draw complete · IT-A1':t<1?'Positioning the bottle':'Drawing from the branch isolation valve'
+  if(s.step===6)return s.compare?'Teal shows the enlarged passive film':t<4?'Recovering spent cleaner from the pod':t<6.55?'Rinsing the headers and branches':t<8?'Draining the rinse water':t<9.8?'Refilling the drained loop':t<12?'Adding passivation chemicals':'Circulating the passivation solution'
+  if(s.step===9)return s.compare?'':t>=4?'A1 · PG25-009 collected':t<1?'Positioning the bottle':'Drawing PG25 from the branch isolation valve'
   if(s.step===10)return s.tie==='before'||s.tie==='animate'&&t<.5?'U-bend installed · CDU disconnected':s.tie==='after'||t>=6?'Supply and return connected':t<2.65?'Removing the U-bend':t<3.5?'Removing the nozzle covers':'Fitting the two permanent pipes'
-  if(s.step===11)return t<3?'Filling from the skid':s.fault?'Air pocket at the high point':t<7?'Venting at the high points':'Fill and vent cycle complete'
+  if(s.step===12&&!s.fault){
+   if(t<11)return (s.primary?'1 of 2 · Primary':'2 of 2 · Secondary')+(t<3?' pressure rising':' pressure hold')
+   if(s.primary)return s.auto&&view.running?'Primary hold complete · secondary up next':'Primary hold complete'
+   return s.playedPrimary?'Both holds complete':'Secondary hold complete'
+  }
+  if(s.step===11)return t<3?'Drawing PG25 from the tote':s.fault?'Air pocket at the high point':t<7?'Venting at the high points':'Fill and vent cycle complete'
   return ''
  }
  function onTick(t){
+  if(view.running&&state.auto&&!state.impact&&!dialog.open){
+   if(state.step===9&&!state.compare&&t>=6){sampleView(true);return}
+   if(state.step===12&&state.primary&&!state.fault&&t>=12){testSide(false,false,true);return}
+  }
   const el=q('#cxCue')
   if(el){
    const msg=cue(t)
-   if(el.textContent!==msg)el.textContent=msg
+   if(el.textContent!==msg){
+    el.textContent=msg
+    const cycle=q('.cxCycle')
+    if(cycle){
+     const phase=[4,6.55,8,9.8,14].findIndex(end=>t<end)
+     Array.from(cycle.children).forEach((item,i)=>item.classList.toggle('active',i===phase))
+    }
+   }
   }
   const span=q('#cxPressure')
   if(!span||t>=11&&span.dataset.complete)return
@@ -89,12 +105,12 @@ export function commissioning(resizeEquipment){
  }
  function sync(){
   const s=state
-  const current=stages[s.step-1],impact=impacts[s.impact],name=impact?impact[0]:s.step===12?(s.primary?'Facility water':'Technology cooling'):current.subject
-  const example=!impact&&[1,2].includes(s.step)?' · '+s.target+' psig example':''
+  const current=stages[s.page-1],impact=impacts[s.impact],name=impact?impact[0]:s.step===12?(s.primary?'Facility water':'Technology cooling'):current.subject
+  const example=!impact&&!s.lineup&&[1,2].includes(s.step)?' · '+s.target+' psig example':''
   const cap=impact?'Contamination':current.phase
   q('.cxHead').innerHTML=`<div class="cxSubject"><b></b>${name}${example}</div>`+
     (impact||current.defect&&!s.whole?choice('condition',[['good',impact?'Clean':'As planned'],['fault',impact?'Fouled':current.defect]],s.fault?'fault':'good'):'')
-  q('.cxRail span').textContent=`${pad(s.step)} / ${stages.length}   ·   ${cap}`
+  q('.cxRail span').textContent=`${pad(s.page)} / ${stages.length}   ·   ${cap}`
   const title=impact?impact[0]:current.title
   stage.setAttribute('aria-label',title+' • '+(s.fault?'Fault':'Normal')+'. Drag to rotate, scroll to zoom.')
   const issue=s.fault&&(s.impact||s.phase==='test'&&!s.compare)
@@ -102,103 +118,82 @@ export function commissioning(resizeEquipment){
   let note=impact?impact[2]:issue?current.problem:current.why
   if(s.phase==='repair')note='The isolated boundary is at zero pressure in this example. Only authorized personnel can verify safe conditions and complete a repair.'
   if(s.phase==='retest')note='The repaired joint is included in a new witnessed test. Keep the original failure, repair and retest records together.'
-  if(s.step===5&&s.compare&&!impact)copy='Compare the treated surface on the left with the missed treatment on the right. '+copy
+  if(s.step===9&&s.compare)copy='The report for PG25-009 meets the specified checks. PG25-010 is on hold because its glycol concentration is outside the approved range.'
+  if(s.step===6&&s.compare)copy='Passivation helps protect clean stainless pipe. The untreated example shows how residual free iron can rust.'
+  if(s.step===6&&s.compare)note='Rust particles can travel downstream to valves and cold plates.'
+  if(s.step===12)copy=s.primary?'The technician tests the primary supply and return from each CDU to the closed isolation valves on the facility headers. The secondary circuit is separate.':'The technician tests the secondary circuit from the low drain port. This hold includes the new supply and return joints above each CDU.'
   const subhead=impact?'If debris gets through':s.phase==='repair'?'Repair hold point':s.phase==='retest'?'Witness the retest':issue?'What went wrong':'Why it matters'
   const intro=`<h1 tabindex="-1" aria-live="polite">${title}</h1><p>${copy}</p>
   <div class="cxNote ${issue?'warn':''}"><h3>${icon(issue?'alert':'info')}${subhead}</h3><p>${note}</p></div>`
   const extras=impact?impactControls():(cue(0)?'<div id="cxCue" class="cxCue"></div>':'')+stageControls()
   const tail=impact?'':expand('What to verify','<p>'+current.check+'</p>')+
-   ([3,4,5,6,8,9].includes(s.step)?action('impact',icon('pulse')+'See downstream effects'+icon('arrow'),'cxLink'):'')
+   ([4,5,6,8].includes(s.step)?action('impact',icon('pulse')+'See downstream effects'+icon('arrow'),'cxLink'):'')
   const scroll=read.scrollTop,open=Array.from(read.querySelectorAll('details[open] summary'),x=>x.textContent)
   read.innerHTML=intro+extras+tail
   if(scroll>0)for(const el of read.querySelectorAll('details'))if(open.includes(el.querySelector('summary').textContent))el.open=true
   read.scrollTop=scroll
-  q('.cxCompact').innerHTML=pad(s.step)+' / '+stages.length+' '+icon('down')
+  q('.cxCompact').innerHTML=pad(s.page)+' / '+stages.length+' '+icon('down')
   root.querySelectorAll('.dot').forEach((b,i)=>{
-    b.classList.toggle('past',i+1<s.step);b.setAttribute('aria-current',s.step===i+1?'step':'false')
+    b.classList.toggle('past',i+1<s.page);b.setAttribute('aria-current',s.page===i+1?'step':'false')
   })
-  btn('prev').disabled=s.step===1&&!s.impact
-  btn('next').innerHTML=s.impact?'Back to guide'+icon('right'):s.step===stages.length?'Restart'+icon('replay'):'Next stage'+icon('right')
+  btn('prev').disabled=s.page===1&&!s.impact
+  btn('next').innerHTML=s.impact?'Back to guide'+icon('right'):s.page===stages.length?'Restart'+icon('replay'):
+    (s.step===12&&s.primary?'Secondary':s.step===9&&!s.compare?'Results':'Next stage')+icon('right')
  }
  function show(keep=false){
   state.pressure=t=>testTrace(state,t)
   state.target=state.step===1?cfg.airTest:state.primary?cfg.facilityTest:cfg.test
   state.flow=solve(cfg,state);state.rate=state.flow.Q
-  state.sampleID='TCS-'+String(state.step+(state.revision||0)*20).padStart(3,'0')
   sync();view.load(state,keep);motion()
  }
  function impactControls(){
-  return `<h3>Follow the debris</h3><div class="cxGrid">${Object.entries(impacts).map(([k,[title]])=>action('part-'+k,title,state.impact===k?'selected':'')).join('')}</div>${action('backGuide',icon('left')+'Back to stage '+pad(state.step),'cxLink')}`
+  return `<h3>Follow the debris</h3><div class="cxGrid">${Object.entries(impacts).map(([k,[title]])=>action('part-'+k,title,state.impact===k?'selected':'')).join('')}</div>${action('backGuide',icon('left')+'Back to stage '+pad(state.page),'cxLink')}`
  }
- const rack=n=>(n>4?'B':'A')+((n-1)%4+1)
- function flowInfo(){
-  const m=state.flow
-  const capture=m.removed>99.9?'>99.9':format(m.removed,1)
-  const branch=state.branch?'Branch '+rack(state.branch):'Each branch'
-  const v=metrics([['Skid flow',format(m.Q)+' L/min'],[branch,format(m.vMin,2)+' m/s'],['Filter ΔP',format(m.filterDP,1)+' kPa']])
-  const detail=metrics([['Active volume',format(m.volume)+' L'],['Pump ΔP',format(m.pumpDP,1)+' kPa'],['Inlet speed',format(m.headerV,2)+' m/s']])+
-   `<p>After ${cfg.elapsed} min, ${format(m.turns,1)} turnovers remove an estimated ${capture}% of the modeled particle class under ideal mixing. Deposits and dissolved chemicals are excluded.</p>`+
-   `<table><thead><tr><th>Flow path</th><th>L/min</th><th>m/s</th></tr></thead><tbody>${m.rates.map((r,i)=>`<tr><td>${rack(i+1)}</td><td>${format(r,1)}</td><td>${format(m.velocities[i],2)}</td></tr>`).join('')}<tr><td>End loop</td><td>${format(m.endRate,1)}</td><td>${format(m.endVelocity,2)}</td></tr><tr><td>Each CDU bypass × 2</td><td>${format(m.cduRate,1)}</td><td>${format(m.cduVelocity,2)}</td></tr></tbody></table>`+
-   action('settings','Change assumptions','cxLink')
-  return v+(m.meets===null?'':`<p class="small">${m.meets?'Open rack branches meet':'An open rack branch is below'} the ${cfg.velocity} m/s example minimum.</p>`)+expand('Flow and filtration',detail)
+ function sampleView(compare){
+  state.compare=compare;state.auto=false
+  show()
  }
+ function testSide(primary,auto=false,playedPrimary=false){
+  Object.assign(state,{primary,auto,playedPrimary,fault:false,phase:'test'})
+  show()
+ }
+ const branchName=n=>(n>4?'B':'A')+((n-1)%4+1)
  function stageControls(){
   const s=state,k=s.step
+  if(s.lineup)return '<div class="cxFlowKey valveKey '+s.lineup+'"><span>'+(s.lineup==='open'?'Closed':'Automatic')+'</span><span>Manual open</span></div>'+action('replay',(s.lineup==='open'?'Replay opening':'Replay reinstatement')+icon('replay'),'cxAction')
   if([1,2,12].includes(k)){
    const p=s.target
-   return (k===12?choice('side',[['fws','Primary · FWS'],['tcs','Secondary · TCS']],s.primary?'fws':'tcs'):'')+
+   return (k===12?choice('side',[['fws','1   Primary'],['tcs','2   Secondary']],s.primary?'fws':'tcs'):'')+
     `<div class="cxPlot"><div><b id="cxPressure"></b><span id="cxClock"></span></div><svg viewBox="0 0 290 52" preserveAspectRatio="none" aria-label="Illustrative hold pressure over time"><path d="M2 6H288 M2 49H288" stroke-dasharray="3 4" stroke="#a7c1c9" stroke-width="1"/><polyline id="cxCurve" stroke="${s.fault&&s.phase==='test'?'#c05a23':'#058579'}" stroke-width="2.5"/></svg>
     <small>${p===null?'Relative pressure · target unset':'Example target '+p+' psig'} · time compressed</small></div>`+
     (s.fault?choice('leak',[['clamp','Clamp'],['weld','Weld'],['gasket','Gasket']],s.leak)+action('repair',s.phase==='test'?'Show safe repair state':s.phase==='repair'?'Watch retest':'Replay leak','cxAction'):'')+
+    (k===12&&!s.fault?action('both','Play both tests'+icon('replay'),'cxAction'):'')+
     action('settings','Test pressure and duration'+icon('arrow'),'cxLink')+(k===1?action('refs','FAT standards'+icon('arrow'),'cxLink'):'')
   }
-  if(k===3)return `<div class="cxGrid">${action('filter',s.fault?'Change filter':'Load filter')}${action('dosing',s.dosing?'Stop dosing demo':'Show dosing',s.dosing?'selected':'')}${action('go-9','Branch sampling')}${action('settings','Adjust flow')}</div>`+flowInfo()
   if(k===4||k===8){
-   return `<div class="cxRow"><label for="cxBranch">Flush path</label><select id="cxBranch">${Array.from({length:9},(_,i)=>`<option value="${i}" ${s.branch===i?'selected':''}>${i?'Branch '+rack(i):'All branches'}</option>`).join('')}</select></div>`+flowInfo()
+   return `<div class="cxRow"><label for="cxBranch">Flush path</label><select id="cxBranch">${Array.from({length:9},(_,i)=>`<option value="${i}" ${s.branch===i?'selected':''}>${i?'Branch '+branchName(i):'All branches'}</option>`).join('')}</select></div>`+
+    '<div class="cxFlowKey"><span>Supply</span><span>Hose loop</span><span>Return</span></div>'
   }
-  if(k===5){
-   const pre='clean',a=cfg[pre+'Pct'],b=cfg[pre+'Temp'],c=cfg[pre+'Time']
-   return action('whole',icon('cube')+(s.whole?'See inside the pipe':'Show the whole pod'),'cxAction')+
-    (s.whole?'':action('compare',icon('compare')+(s.compare?'Show single surface':'Compare surfaces'),'cxLink'))+
-    ((a??b??c)!=null?metrics([['Mass fraction',a==null?'—':a+'%'],['Temperature',b==null?'—':b+' °C'],['Contact',c==null?'—':c+' min']]):'')+
-    action('settings','Treatment records'+icon('arrow'),'cxLink')
-  }
-  if(k===6)return action('replay','Replay drain and dosing'+icon('replay'),'cxAction')+action('settings','Treatment records'+icon('arrow'),'cxLink')
-  if(k===9)return labControls()
+  if(k===5)return action('whole',icon('cube')+(s.whole?'See inside the pipe':'Show the whole pod'),'cxAction')
+  if(k===6)return (s.compare?'':'<div class="cxCycle" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>')+action('surface',icon(s.compare?'left':'compare')+(s.compare?'Back to rinse loop':'See passivation up close'),'cxAction')
+  if(k===9)return choice('sample',[['draw','Collect sample'],['results','Compare results']],s.compare?'results':'draw')+
+    (s.compare?'<div class="cxResults"><div><b>PG25-009</b><span>Within spec</span></div><div><b>PG25-010</b><span>Hold for review</span></div></div>':'')
   if(k===10)return choice('tie',[['before','U-bend'],['animate','Changeover'],['after','Connected']],s.tie)
   if(k===11)return action('replay','Replay fill'+icon('replay'),'cxAction')
   return ''
  }
- function labControls(){
-  const s=state,ref=s.sampleID,v=labCheck(cfg)
-  const test='Conductivity at 25 °C',unit='µS/cm'
-  const a=cfg.rinseResult,b=cfg.rinseMax
-  const caption=s.fault?'Hold · resolve sample identity':s.lab==='pending'?'Lab report pending':s.lab==='hold'?'Hold · review and resample':s.review?'Example signoff recorded':'Lab review complete'
-  const labInfo=s.fault?'Bottle TCS-081 differs from report '+ref+'.':s.custom?test+' · '+(a??'—')+' / limit '+(b??'—')+' '+unit+'.':
-   s.lab==='pass'?'The example report meets the specified criteria.':s.lab==='hold'?'The example report is outside the specified criteria.':'Try either sample outcome or enter a result in Settings.'
-  const controls=s.fault?action('resolve','Resolve ID and recollect','cxAction'):
-    s.lab==='hold'?action('resample','Show a new collection','cxAction'):
-    s.lab==='pass'?(s.review?action('resetLab','Replay demo','cxAction'):action('sign','Show example signoff','cxAction')):
-    `<div class="cxGrid">${action('pass','Example pass')}${action('hold','Example hold')}</div>`+
-    (v==='pending'?'':action('evaluate','Check entered result','cxAction'))
-  return `<div class="cxRecord"><small>DEMO RECORD · ${ref}${s.revision?' / draw '+(1+s.revision):''}</small><b>${caption}</b><p>${labInfo}</p>${s.review?`<p>Rinse report filed · QA witness released the loop for CDU connections.</p>`:''}</div>${controls}`+action('settings','Sample limits and results'+icon('arrow'),'cxLink')
- }
  function modal(kind){
   const title={stages:'All stages',settings:'Simulation settings',refs:'References and limits'}[kind]
   let content=''
-  if(kind==='stages')content=stages.map((s,i)=>action('go-'+(i+1),`<span>${pad(i+1)}</span>${s.title}${icon('arrow')}`,'cxStageLink '+(state.step===i+1?'selected':''))).join('')
+  if(kind==='stages')content=stages.map((s,i)=>action('go-'+(i+1),`<span>${pad(i+1)}</span>${s.title}${icon('arrow')}`,'cxStageLink '+(state.page===i+1?'selected':''))).join('')
   if(kind==='refs')content=`<p>This walkthrough illustrates one project sequence. It cannot authorize a pressure test, chemical treatment or equipment startup.</p>
    <p>The inspection and test plan defines factory acceptance. Have the design authority confirm the governing code, edition, jurisdiction, test boundaries and OEM limits. The ASME references describe different scopes.</p>`+
    references.map(({title,body,url})=>`<a href="${url}" target="_blank" rel="noopener noreferrer"><b>${title} ↗</b>${body}</a>`).join('')+
    `<p>External references require internet access. The models and examples work offline.</p>`
   if(kind==='settings'){
-   const groupIndex=[1,2,12].includes(state.step)?1:[5,6,7].includes(state.step)?2:state.step===9?3:0
    content=`<p>Session only. Use approved records for project-specific values. Blank fields have no assumed limit. These entries do not establish code compliance.</p><form id="cxForm">`+
-    configGroups.map(([title,fields],i)=>expand(title,`<div class="cxFields">${fields.map(([id,label,min,max])=>`<label>${label}<input name="${id}" type="number" autocomplete="off" min="${min}" max="${max}" step="any" value="${cfg[id]??''}" ${defaults[id]!=null?'required':''} placeholder="Unset"></label>`).join('')}</div>`+
-    `<p class="small">${['Lengths include supply and return. Head changes the modeled pump curve. Filter capture applies to one particle class.','FAT, TCS and facility targets are independent. The preset air and TCS values are examples only. Each hold takes eight seconds in the demo.','For comparison with the treatment record only. This model does not predict reaction rates or prescribe a recipe.','The demo compares rinse conductivity at 25 °C with the entered maximum. The full acceptance criteria come from the project plan.'][i]}</p>`,i===groupIndex)).join('')+
-    expand('How the model works',`<p>Eight parallel rack branches share the mains with the end loop (80 mm, 3 m, K = 24). Two CDU U-bends (each 100 mm, 4 m, K = 20) connect across the skid side of the mains. For water at 1,000 kg/m³, each open path uses ΔP = ½ρv²(fL/D + K), f = 0.025, branch K = 20 and header K = 9. The header is a lumped common path. Velocity equals volume flow divided by area.</p>
-    <p>With Q in L/min, the example pump delivers its shutoff head minus 0.00006 Q² in kPa. Filter loss is 0.000015 Q² clean or 0.000095 Q² loaded. The model solves for the flow at equal pump and system head.</p>
-    <p>Active volume includes open branches, end loop, CDU bypasses, headers and skid. Ideal particle removal is 1 − exp(−ηQt/V), where η is single-pass capture. Isolated volumes, new debris and chemistry are excluded. Flow arrows illustrate direction. The pressure trace, corrosion and equipment effects are illustrative.</p>`)+
+    configGroups.map(([title,fields])=>expand(title,`<div class="cxFields">${fields.map(([id,label,min,max])=>`<label>${label}<input name="${id}" type="number" autocomplete="off" min="${min}" max="${max}" step="any" value="${cfg[id]??''}" ${defaults[id]!=null?'required':''} placeholder="Unset"></label>`).join('')}</div>`+
+    '<p class="small">Presets are examples only. The facility target is separate. The demo compresses each hold into eight seconds.</p>',true)).join('')+
     `<div class="cxSave">${action('resetSettings','Restore defaults')}<button class="solid" type="submit">Apply settings</button></div></form>`
   }
   dialog.innerHTML=`<div class="cxDialogTitle"><h2 id="cxModalTitle">${title}</h2>${tool('close','close','Close')}</div><div class="cxDialogBody">${content}</div>`
@@ -210,8 +205,7 @@ export function commissioning(resizeEquipment){
    form.onsubmit=e=>{
     e.preventDefault()
     const data=new FormData(form)
-    for(const k of Object.keys(cfg))cfg[k]=data.get(k)===''?null:Number(data.get(k))
-    if(state.custom){state.custom=false;state.lab='pending';state.review=0}
+    for(const [k,v] of data)cfg[k]=v===''?null:Number(v)
     dialog.close();show(true)
    }
   }
@@ -241,16 +235,18 @@ export function commissioning(resizeEquipment){
   if(['refs','settings','stages'].includes(id)){modal(id);return}
   if(id==='close'){dialog.close();return}
   if(id==='resetSettings'){
-   for(const [k,v] of Object.entries(defaults))q('#cxForm').elements.namedItem(k).value=v??''
+   for(const input of q('#cxForm').querySelectorAll('input'))input.value=defaults[input.name]??''
    return
   }
   if(id==='prev'||id==='next'){
    if(s.impact){back();return}
-   go(id==='prev'?s.step-1:s.step%stages.length+1);return
+   if(s.step===9&&s.compare===(id==='prev')){sampleView(!s.compare);return}
+   if(s.step===12&&s.primary===(id==='next')){testSide(!s.primary);return}
+   go(id==='prev'?s.page-1:s.page%stages.length+1);return
   }
   if(id==='equipment'){changeMode(false);return}
   if(id==='guide'){modal('stages');return}
-  if(s.step===7&&['motion','replay'].includes(id))return
+  if(!s.impact&&s.compare&&['motion','replay'].includes(id))return
   if(id==='motion'){view.toggle();motion();return}
   if(id==='replay'){view.restart();motion();return}
   if(id==='in'||id==='out'){view.magnify(id==='in'?1.2:1/1.2);return}
@@ -259,30 +255,22 @@ export function commissioning(resizeEquipment){
   if(id==='impact'){beforeImpact=s.fault;s.impact='strainer';s.fault=true;read.scrollTop=0;show();return}
   if(id==='backGuide'){back();return}
   if(key==='part'){s.impact=part;show();return}
-  if(key==='condition'||id==='filter'){
-   s.fault=id==='filter'?!s.fault:part==='fault'
+  if(key==='condition'){
+   s.fault=part==='fault'
    if(!s.impact){
-    s.phase='test';s.compare=false
-    if([3,8].includes(s.step))s.filter=s.fault?'loaded':'clean'
-    if(s.step===9){s.lab='pending';s.sample=true;s.review=0;s.custom=false}
+    s.phase='test'
+    if(s.step===4)s.filter=s.fault?'loaded':'clean'
    }
   }
-  if(key==='side'){s.primary=part==='fws';s.phase='test';show();return}
+  if(key==='side'){testSide(part==='fws');return}
+  if(id==='both'){testSide(true,true);view.restart();motion();return}
+  if(id==='surface'){s.compare=!s.compare;show();return}
+  if(key==='sample'){sampleView(part==='results');if(!s.compare){view.restart();motion()}return}
   if(key==='tie'){s.tie=part;show();if(part==='animate'){view.restart();motion()}return}
   if(id==='whole'){s.whole=!s.whole;s.compare=s.fault=false;show();return}
   if(key==='leak'){s.leak=part;s.phase='test'}
   if(id==='repair')s.phase=({test:'repair',repair:'retest',retest:'test'})[s.phase]
-  if(id==='dosing')s.dosing=!s.dosing
-  if(id==='compare'){s.compare=!s.compare;s.fault=false}
-  if(id==='resetLab'){state=fresh(s.step);show();return}
-  if(['resolve','resample'].includes(id)){
-   s.revision=(s.revision||0)+1;cfg.rinseResult=null
-   s.sample=true;s.fault=false;s.lab='pending';s.custom=false;s.review=0
-  }
-  if(id==='hold'||id==='pass'){s.lab=id;s.custom=false}
-  if(id==='evaluate'){s.lab=labCheck(cfg);s.custom=true}
-  if(id==='sign')s.review=1
-  show(id!=='compare')
+  show(true)
  }
  root.onclick=e=>{
   if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();return}

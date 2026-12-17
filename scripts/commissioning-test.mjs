@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {stages} from '../dist/cxGuide.js'
 import {connections} from '../dist/cxConnections.js'
-import {defaults as p,solve,testTrace,labCheck} from '../dist/cxMath.js'
+import {defaults as p,solve,testTrace} from '../dist/cxMath.js'
 
 const near=(x,y)=>assert(Math.abs(x-y)<1e-7, x+' differs from '+y)
 const area=bore=>Math.PI*(bore/2000)**2
@@ -51,15 +51,20 @@ for(const t of [3,4,5,6,8,12,30])near(testTrace({step:1,fault:true,phase:'test'}
 near(testTrace({step:2,fault:true,phase:'test'},12),.73)
 near(testTrace({step:12,fault:true,phase:'repair'},12),0)
 near(testTrace({step:12,fault:true,phase:'retest'},11),1)
-assert.equal(labCheck(p),'pending')
-assert.equal(labCheck({...p,rinseMax:10,rinseResult:15}),'hold')
-assert.equal(labCheck({...p,rinseMax:5,rinseResult:5}),'pass')
-// The factory test and first hydro are distinct. No commissioning stage
-// follows the final test. Compare both CDU bays before and after tie-in.
+// The guide can reuse a model with a different valve lineup. Keep the
+// view order and treatment sequence stable even when the text changes.
 assert.equal(stages.length,12)
-assert.match(stages[0].title,/pneumatic/i)
-assert.match(stages.at(-1).title,/hydrostatic/i)
-for(const step of [1,4,6,7,10])assert.equal(stages[step-1].defect,'')
+assert.deepEqual(stages.map(s=>s.step),[1,2,2,4,5,6,8,10,11,9,12,11])
+assert.equal(stages[1].lineup,'open')
+assert.equal(stages.at(-1).lineup,'restore')
+assert.equal(stages[2].lineup,undefined)
+assert.equal(stages[4].defect,'')
+assert.match(stages[5].title,/rinse/i)
+assert.match(stages[8].body,/255-gallon/)
+assert.match(stages[9].title,/glycol quality/i)
+assert.match(stages[10].title,/hydrostatic/i)
+assert.match(stages[10].body,/primary/i)
+assert.match(stages[10].body,/secondary/i)
 for(const step of [2,3,4,5,6,8]){
  const {uPaths}=connections({step})
  assert.equal(uPaths.length,2)
@@ -81,4 +86,4 @@ for(const step of [11,12])assert.equal(connections({step}).uPaths.length,0)
 const fws=connections({step:12,primary:true})
 const [[,valve],[,main]]=fws.labels
 assert(main<valve&&valve<fws.primaryPort[0],'The test connection is on the CDU side of the valve')
-console.log('Commissioning stage sequence, CDU interfaces, loop flows, pressure losses, volume, filtration, test traces and rinse sample checks passed.')
+console.log('Commissioning stage sequence, CDU interfaces, loop flows, pressure losses, volume, filtration and test trace checks passed.')

@@ -707,3 +707,27 @@ body.training main{visibility:hidden;pointer-events:none}
  #cx .cxLegend button{padding:3px 5px;min-height:25px}
 }
 #cx .cxStill .cxTools :is([data-cx=motion],[data-cx=replay],i){display:none}
+
+/* Match the keys to the pipes in the commissioning model. */
+#cx .cxFlowKey,#cx .cxResults{display:flex;gap:10px;margin:16px 0;justify-content:space-between;align-items:center}
+#cx .cxFlowKey span{display:flex;gap:6px;align-items:center;font-size:14px;color:#2c4a5d;font-weight:650}
+#cx .cxFlowKey span:before{content:'';display:block;width:17px;height:7px;border-radius:8px;background:#247eae}
+#cx .cxFlowKey span:nth-child(2):before{background:#008d86}
+#cx .cxFlowKey span:last-child:before{background:#d16a41}
+#cx .cxResults>div{display:grid;gap:4px;padding:11px 14px;flex:1;background:#e7f6f1;color:#05645d;font-size:14px;border-radius:10px}
+#cx .cxResults>div+div{background:#fff4e7;color:#994416}
+@media(max-width:390px){
+ #cx .cxFlowKey span{font-size:12px}
+ #cx .cxFlowKey span:before{width:11px}
+ #cx .cxResults>div{font-size:12px}
+}
+
+#cx .valveKey{justify-content:flex-start;gap:22px}
+#cx .valveKey.open span:first-child:before{background:#f89a32}
+#cx .valveKey.restore span:first-child:before{background:#3778c0}
+#cx .valveKey span:last-child:before{background:#04ac93}
+#cx .cxCycle{display:flex;gap:6px;margin:12px 0 17px}
+#cx .cxCycle i{height:5px;flex:1;border-radius:5px;background:#e3ecef}
+#cx .cxCycle i.active{background:#008776}
+#cx .cxCycle i.active:first-child,#cx .cxCycle i.active:nth-child(3){background:#a05d24}
+#cx .cxCycle i.active:nth-child(even){background:#247eae}

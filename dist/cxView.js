@@ -2,6 +2,7 @@ import * as T from './three.js'
 import {hydro} from './cxHydro.js'
 import {pod} from './cxPod.js'
 import {sampleScene} from './cxTech.js'
+import {glycol} from './cxGlycol.js'
 import {surface} from './cxSurface.js'
 import {impact} from './cxImpact.js'
 import {software} from './cxFallback.js'
@@ -11,7 +12,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 export function makeView(host,onTick){
  const canvas=host.querySelector('canvas'),tags=host.querySelector('.cxTags'),shadow=host.querySelector('.cxShadow')
  const legend=host.parentElement.querySelector('.cxLegend')
- let still=false,direct=false,selected=-1,tween=null,centerAt=null,weight=0,closeUp=2.5
+ let loopDuration=0,still=false,direct=false,selected=-1,tween=null,centerAt=null,weight=0,closeUp=2.5
  const cam=new T.OrthographicCamera(-1,1,1,-1,.01,1000),scene=new T.Scene()
  const hemi=new T.HemisphereLight(0xffffff,0x7588aa,2),key=new T.DirectionalLight(0xffffff,2.2),rim=new T.DirectionalLight(0xffffff,.7)
  key.position.set(-4,7,5);rim.position.set(6,3,2);scene.add(hemi,key,rim)
@@ -115,13 +116,14 @@ export function makeView(host,onTick){
  function load(s,keep=false){
   dispose()
   const step=s.step
-  still=step===7
+  loopDuration=!s.impact&&step===6&&!s.compare?14:0
+  still=!s.impact&&s.compare
   host.parentElement.classList.toggle('cxStill',still)
   direct=!s.impact&&s.compare&&!s.whole
   const fullPod=!s.impact&&![1,7,9,10,12].includes(step)&&(step!==5||s.whole)
   closeUp=fullPod?3.1:step===9?1.78:2.1
-  model=s.impact?impact(s):step===1?hydro(s):step===9?sampleScene(s):
-    step===7||step===5&&!s.whole?surface(s):pod(s)
+  model=s.impact?impact(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
+    step===6&&s.compare?surface({...s,step:7}):step===5&&!s.whole?surface(s):pod(s)
   scene.add(model.group)
   tags.replaceChildren();legend.replaceChildren()
   tags.hidden=!showLabels&&!direct;legend.hidden=!showLabels||direct
@@ -140,7 +142,7 @@ export function makeView(host,onTick){
      el.title='Zoom to '+title+' · select again to return'
      el.onclick=()=>select(i)
     }
-    const offset=step===9&&i===2?[1,1]:title==='CDU bypass'?[1,-1]:[0,-1]
+    const offset=title==='Fill pump'?[0,-2]:step===9&&i===2?[1,1]:title==='CDU bypass'?[1,-1]:[0,-1]
     return {pos,tag,key,offset}
   })
   if(!keep||az===undefined||selected>=0||tween)reset()
@@ -154,7 +156,7 @@ export function makeView(host,onTick){
   if(!model||!active||!width||!height||document.hidden){previous=0;return}
   const dt=previous?Math.min(.35,(now-previous)/1000):0
   previous=now
-  if(running)t+=dt
+  if(running){t+=dt;if(loopDuration)t%=loopDuration}
   if(!entry&&!tween&&!needs&&!dirty&&(still||!running||now-lastRender<(gpu?16:52)))return
   lastRender=now
   if(entry){
@@ -174,7 +176,7 @@ export function makeView(host,onTick){
   model.update(t)
   if(needs)frame()
   renderer.render(scene,cam)
-  onTick(t);dirty=false
+  dirty=false;onTick(t)
  }
  requestAnimationFrame(tick)
  function magnify(f){entry=0;zoom=clamp(zoom*f,.55,3.2);needs=true}
@@ -197,7 +199,7 @@ export function makeView(host,onTick){
  return {load,resize,magnify,reset(){entry=0;reset()},
    setActive(v){active=v;previous=0;if(active)resize()},
    restart(){t=0;dirty=true;previous=0;running=true},
-   get running(){return running},toggle(){running=!running;if(running&&t>=11)t=0;entry=0;return running},
+   get running(){return running},toggle(){running=!running;if(running&&!loopDuration&&t>=11)t=0;entry=0;return running},
    labels(){
     if(direct)return showLabels
     tags.hidden=legend.hidden=showLabels;showLabels=!showLabels

@@ -2,14 +2,15 @@
 
 Open the standalone [training file](downloads/TCS-Commissioning.html) in a browser after downloading it, or serve the source from `dist/`. This branch opens in **Commissioning**. Select **Equipment** for the original interactive TCS model and **Commissioning** to return to the same stage.
 
-The 12 stages use the Explorer’s two-CDU, eight-rack pod. A factory pneumatic test on a blinded header segment leads into a field hydrostatic test with temporary U-bends above the disconnected CDUs. The skid circulates through the branches, far-end loop and bypasses for flushing and treatment. Watch the recovery and dosing cycle, compare stainless pipe surfaces, and follow a branch sample through review. The final stages replace the U-bends with permanent pipes, show filling and venting, and identify the separate primary and secondary test boundaries.
+The 12-stage walkthrough follows the two-CDU Explorer pod before rack installation. Eight hanging hose loops join the branch drops. The crew opens the branch valves and far-end bypass, tests through a low drain port, flushes with the temporary skid, cleans the pipe and collects rinse waste from two drains. After flushing and CDU tie-in, a small pump fills through a single hose from a 255 US gallon PG25 tote.
 
-- Select a numbered badge or its matching name to zoom in. Select the name again or choose **Fit to view** to return.
-- Drag to orbit. Use the arrows or the stage menu to navigate. Use replay to repeat a demonstration.
-- Choose **U-bend**, **Changeover** or **Connected** in stage 10. Stage 12 starts at the primary isolation valves on the facility headers. Switch to **Secondary** to review the TCS joints.
-- The 70 psig pneumatic and 90 psig TCS examples are editable. The facility target, all hold durations and chemical parameters start unset. Lab and witness records are fictional and stay in this session.
+- Select a numbered badge or its matching name to zoom in. Select the name again or choose **Fit to view** to return. Drag to orbit and use the arrows or stage menu to navigate.
+- In stages 4 and 7, select a branch to follow its flow path. The teaching model calculates animation speeds internally. Stage 6 loops through recovery, rinsing and passivation. Select **See passivation up close** to compare stainless pipe surfaces.
+- In stage 8, switch between the temporary U-bends, changeover and final connections. Stage 9 shows the fill. In stage 10, the technician draws a sample at the A1 isolation valve. Compare the two example glycol reports.
+- Stage 11 plays the primary and secondary hydro tests in succession. **Play both tests** restarts the pair. Stage 12 restores the operating valve lineup. With reduced motion enabled, use the play button for animations or select each view individually.
+- The 70 psig pneumatic and 90 psig TCS values are editable project examples. The facility target and hold durations start unset. Each boundary needs independent approval.
 
-The approved inspection and test plan, applicable piping code, equipment ratings and manufacturer's procedures govern actual work. The simulation illustrates one project sequence. The pressure traces, time scale, fluid colors and enlarged surface film are illustrative. Simulation assumptions and references are available in the guide.
+The approved inspection and test plan, applicable piping code, equipment ratings and manufacturer's procedures govern actual work. This sequence is illustrative. Colors, relative fluid levels, timing, test traces and lab results are for teaching only. The tote label indicates capacity. Use the project fill volume and approved fluid specifications in the field.
 
 Run `npm test` to rebuild `build/TCS-Explorer.html` and check the modules and engineering examples. The original release instructions below describe the base Explorer.
 

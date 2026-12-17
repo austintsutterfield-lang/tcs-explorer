@@ -295,37 +295,49 @@ export function hydroTech(s){
 export function sampleScene(s){
   const ctx=studio(),{group,sub,box,drum,rod,axle,oval,tube,sign,add}=ctx
   const pose=technician(ctx,[-.523,0,1.202])
-  const held=s.lab==='hold'||s.lab==='pass'||s.fault,id=s.sampleID||'TCS-009'
-  // A cutaway at the working deck. The two drops match the spacing, shutoff
-  // cases, Energy Valve and rack trim of the original A-row branch train.
-  box(group,-.517,-.053,1.34,1.36,.105,.792,graphite,.02)
-  for(const x of [-1.10,.062])for(const z of [1.064,1.64])box(group,x,-.181,z,.054,.164,.054,navy,.006)
-  box(group,-.266,-.144,.197,1.148,.30,1.297,navy,.017)
-  for(const d of [-1,1]){
-    box(group,-.266+.27*d,-.145,.874,.507,.286,.058,trim,.009)
-    for(let j=0;j<5;j++)box(group,-.266+.27*d,-.247+.049*j,.907,.39,.022,.012,dark)
+  const held=s.lab==='hold'||s.lab==='pass'||s.fault,id=s.sampleID||'PG25-009'
+  // A close-up of branch A1. The technician stands on a grated work platform.
+  // Its working surface is our local zero, 2 m above the pod floor.
+  box(group,-.477,-.053,1.31,1.37,.105,.82,graphite,.02)
+  box(group,-.477,-.018,1.31,1.38,.026,.83,orange)
+  for(let i=0;i<25;i++)box(group,-1.138+.054*i,.001,1.31,.027,.008,.79,silver)
+  for(const x of [-1.04,.005]){
+    for(const z of [1.03,1.59]){
+      box(group,x,-.485,z,.062,.784,.066,steel,.006)
+      box(group,x,-.87,z,.126,.04,.126,graphite,.006)
+    }
+    box(group,x,-.68,1.31,.046,.042,.58,graphite)
   }
-  box(group,-.517,-.018,1.34,1.368,.026,.798,orange)
-  for(let i=0;i<25;i++)box(group,-1.174+.054*i,.001,1.34,.027,.008,.75,silver)
-  const x=-.266
-  box(group,x,.237,.197,1.147,.471,1.296,navy,.017)
-  box(group,x,.449,.193,1.16,.115,1.325,graphite,.013)
-  box(group,x,.335,.881,1.106,.122,.077,dark,.012)
-  sign(group,x,.339,.921,.346,.085,'IT-A1')
-  for(const d of [-1,1]){
-    box(group,x+.27*d,.139,.874,.507,.268,.058,trim,.009)
-    for(let j=0;j<5;j++)box(group,x+.27*d,.029+.049*j,.907,.39,.022,.012,dark)
+  for(const z of [1.03,1.59])rod(group,[-1.04,-.68,z],[.005,-.1,z],.017,silver)
+  // Guardrails on the open sides of the grated platform.
+  for(const x of [-1.125,.173]){
+    for(const z of [.941,1.666]){
+      drum(group,x,.509,z,.016,1.053,orange)
+      drum(group,x,.033,z,.028,.08,graphite)
+      oval(group,x,1.035,z,.017,.017,.017,orange)
+    }
+    for(const y of [.505,1.035])axle(group,x,y,1.30,.016,.733,orange)
+    box(group,x,.048,1.30,.023,.108,.762,graphite,.004)
+  }
+  for(const z of [.941,1.666]){
+    for(const y of [.505,1.035])rod(group,[-1.125,y,z],[.173,y,z],.016,orange)
+    box(group,-.476,.048,z,1.296,.108,.023,graphite,.004)
   }
   for(const px of [-.532,0]){
     const trimColor=px===0?hot:blue
-    drum(group,px,1.293,0,.064,1.65,steel)
-    tube(group,[[px,2.115,0],[px,2.234,-.024],[px,2.319,-.111],[px,2.339,-.231],[px,2.339,-.398]],.064,steel)
-    axle(group,px,2.339,-.385,.078,.058,trimColor)
-    drum(group,px,.535,0,.113,.084,graphite,12)
-    for(const y of [.638,1.39,1.78,2.032]){
+    drum(group,px,1.393,0,.064,1.45,trimColor)
+    tube(group,[[px,2.115,0],[px,2.234,-.024],[px,2.319,-.111],[px,2.339,-.231],[px,2.339,-.515]],.064,trimColor)
+    axle(group,px,2.339,-.435,.078,.058,steel)
+    for(const y of [.695,1.39,1.78,2.032]){
       drum(group,px,y,0,.087,.064,silver)
       drum(group,px,y,0,.089,.018,trimColor)
     }
+    // Ferrule, coupling and strain relief above the temporary jumper.
+    drum(group,px,.637,0,.082,.09,graphite,12)
+    drum(group,px,.567,0,.075,.117,steel)
+    for(const h of [.519,.568,.615])drum(group,px,h,0,.078,.012,silver)
+    drum(group,px,.46,0,.067,.101,rubber)
+    for(const h of [.426,.45,.474])drum(group,px,h,0,.069,.009,trim)
     drum(group,px,1.585,0,.105,.22,silver)
     drum(group,px,1.585,0,.111,.076,trim)
     for(const dy of [-.092,.092])drum(group,px,1.585+dy,0,.107,.017,trimColor)
@@ -335,6 +347,14 @@ export function sampleScene(s){
     axle(group,px,1.585,.312,.071,.019,dark)
     box(group,px,1.585,.324,.031,.111,.014,teal)
   }
+  const loop=[[-.532,.46,0],[-.532,.393,0],[-.565,.163,.016],[-.62,-.132,.037],
+    [-.65,-.408,.06],[-.605,-.619,.079],[-.47,-.784,.09],[-.266,-.855,.093],
+    [-.062,-.784,.09],[.073,-.619,.079],[.118,-.408,.06],[.088,-.132,.037],
+    [.033,.163,.016],[0,.393,0],[0,.46,0]]
+  const hose=new T.CatmullRomCurve3(loop.map(p=>V(...p)))
+  add(group,new T.TubeGeometry(hose,96,.058,16),0x008d86)
+  box(group,-.532,1.933,.077,.262,.115,.032,navy,.008)
+  sign(group,-.532,1.933,.094,.246,.103,'A1')
   drum(group,0,1.004,0,.099,.381,graphite)
   drum(group,0,.875,0,.113,.134,steel)
   drum(group,0,1.1,0,.116,.113,gold)
@@ -360,10 +380,12 @@ export function sampleScene(s){
   drum(bottle,0,.243,0,.034,.029,clear,40)
   for(const h of [.239,.247,.255])drum(bottle,0,h,0,.037,.004,white)
   drum(bottle,0,.006,0,.07,.009,white,40)
-  const liquid=drum(bottle,0,.06,0,.064,1,0x188bc2,40)
-  const stream=drum(group,tip,1.374,spout,.007,1,0x39b5ee)
+  const liquid=drum(bottle,0,.06,0,.064,1,0x08a8af,40)
+  const stream=drum(group,tip,1.374,spout,.007,1,0x11b4c3)
   add(bottle,new T.CylinderGeometry(.072,.072,.066,22,1,true,-.925,1.85),white,0,.143,0)
-  sign(bottle,0,.143,.073,.125,.049,s.fault?'TCS-081':id,'#fff',s.fault?'#ba4e20':'#124359')
+  const tag=sub(bottle)
+  tag.rotation.y=.56
+  sign(tag,0,.143,.073,.132,.053,s.fault?'PG25-081':id,'#fff',s.fault?'#ba4e20':'#124359')
   oval(bottle,-.073,.079,-.009,.046,.059,.046,glove)
   for(let j=0;j<4;j++){
     const h=.033+j*.022
@@ -388,6 +410,6 @@ export function sampleScene(s){
     pose(other,near,.251+.173*lower)
   }
   update(0)
-  const labels=[['Branch isolation',0,1.585,.33],['Sample outlet',tip,1.481,spout],[s.fault?'ID mismatch':'Rinse sample',tip-.03,1.23,spout+.07]]
-  return {group,view:[.91,.204,1],labels,update}
+  const labels=[['Branch isolation',0,1.585,.33],['Sample outlet',tip,1.481,spout],[s.fault?'ID mismatch':'PG25 sample',tip-.03,1.23,spout+.07]]
+  return {group,view:[1.15,.264,1],labels,update}
 }

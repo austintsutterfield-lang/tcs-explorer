@@ -206,7 +206,9 @@ function drain(key,tag,x,y,z){
  collar(V(x,y,cz-.217),Z,.072,.163,gold,8)
  for(const off of [-.318,-.119])collar(V(x,y,cz+off),Z,.058,.036,steel,8)
  drum(x,y+.082,cz-.217,.026,.102,bright,10)
+ if(commissioning)layer='drainHandle'
  box(x+.116,y+.14,cz-.217,.306,.035,.064,hot,.01)
+ if(commissioning)layer=''
  drum(x,y+.167,cz-.217,.029,.026,graph,6)
  drum(x,y-.17,cz,.064,.08,graph,8)
 }
@@ -530,6 +532,8 @@ for(let i=0;i<8;i++){
  box(right,3.080,z+.308*dir,.248,.238,.069,orange,.02)
  box(right,3.104,z+.346*dir,.152,.082,.016,coal)
  box(right,3.111,z+.356*dir,.084,.016,.007,light)
+ // Temporary commissioning hoses attach to the drops before IT installation.
+ if(commissioning)continue
  part('rack'+key,'IT-'+key,'IT rack '+key,[x,1.40,z],3.84,yaw,.238,'rack')
  feet.push([x,z,1.14,1.62])
  box(x,.118,z,1.104,.179,1.527,black,.019)

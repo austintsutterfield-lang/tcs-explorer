@@ -3,9 +3,7 @@
 export const defaults = {
   head:80, bore:50, length:12, headerID:150, headerLength:36, skidLitres:240,
   efficiency:90, elapsed:15, velocity:null, airTest:70, airHold:null,
-  test:90, hold:null, facilityTest:null, facilityHold:null,
-  cleanPct:null, cleanTemp:null, cleanTime:null, passPct:null, passTemp:null, passTime:null,
-  rinseMax:null, rinseResult:null
+  test:90, hold:null, facilityTest:null, facilityHold:null
 }
 
 // Effective lengths and losses for this training example, not site data.
@@ -57,8 +55,4 @@ export function testTrace(s,t) {
   const v=Math.max(0,Math.min(1,t/3))
   const leak=s.step!==1&&s.fault&&s.phase==='test'
   return v*v*(3-2*v)-(leak?.27*Math.min(1,Math.max(0,(t-4)/7)):0)
-}
-export function labCheck(p) {
-  const {rinseMax,rinseResult}=p
-  return rinseMax==null||rinseResult==null?'pending':rinseResult>rinseMax?'hold':'pass'
 }
