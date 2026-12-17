@@ -1,12 +1,17 @@
 # TCS Explorer · Commissioning walkthrough
 
-Open the [offline training edition](downloads/TCS-Commissioning.html?raw=true) in a current browser, or serve the editable site locally from `dist/`. This branch opens in **Commissioning**. Choose **Equipment** to use the existing Explorer and **Commissioning** to resume the guide. The original public site and previous Windows release are separate.
+Open the standalone [training file](downloads/TCS-Commissioning.html) in a browser after downloading it, or serve the source from `dist/`. This branch opens in **Commissioning**. Select **Equipment** for the original interactive TCS model and **Commissioning** to return to the same stage.
 
-The 13-stage walkthrough follows a fabricated 316L spool from factory acceptance through two field test boundaries, an eight-branch temporary flushing loop, stainless treatment, sampling, CDU tie-ins and startup review. Try the fault comparison in each view, the branch selector at stage 4, the treated and untreated surfaces at stages 5 and 7, and the two CDU circuits at stage 12. Use the stage menu or arrow keys to navigate. The signoff and lab records are fictional and stay in memory.
+The 12 stages use the Explorer’s two-CDU, eight-rack pod. A factory pneumatic test on a blinded header segment leads into a field hydrostatic test with temporary U-bends above the disconnected CDUs. The skid circulates through the branches, far-end loop and bypasses for flushing and treatment. Watch the recovery and dosing cycle, compare stainless pipe surfaces, and follow a branch sample through review. The final stages replace the U-bends with permanent pipes, show filling and venting, and identify the separate primary and secondary test boundaries.
 
-This is a teaching model. The approved project inspection and test plan, applicable code edition, equipment ratings and OEM procedures govern actual work. No default test pressure, hold time or chemical recipe is supplied. The simulation assumptions and references are available in the guide.
+- Select a numbered badge or its matching name to zoom in. Select the name again or choose **Fit to view** to return.
+- Drag to orbit. Use the arrows or the stage menu to navigate. Use replay to repeat a demonstration.
+- Choose **U-bend**, **Changeover** or **Connected** in stage 10. Stage 12 starts at the primary isolation valves on the facility headers. Switch to **Secondary** to review the TCS joints.
+- The 70 psig pneumatic and 90 psig TCS examples are editable. The facility target, all hold durations and chemical parameters start unset. Lab and witness records are fictional and stay in this session.
 
-Run `npm test` to build the portable training file and check the modules and engineering examples. The generated page is `build/TCS-Explorer.html`. The original release instructions below describe the base Explorer.
+The approved inspection and test plan, applicable piping code, equipment ratings and manufacturer's procedures govern actual work. The simulation illustrates one project sequence. The pressure traces, time scale, fluid colors and enlarged surface film are illustrative. Simulation assumptions and references are available in the guide.
+
+Run `npm test` to rebuild `build/TCS-Explorer.html` and check the modules and engineering examples. The original release instructions below describe the base Explorer.
 
 ---
 
@@ -84,4 +89,3 @@ The desktop host loads a local file using WebView2. It runs as the current user 
 4. On a Windows x64 computer with WebView2, extract into a folder with spaces and test launch, resize, pause, resume and exit while offline.
 
 Three.js and IBM Plex Sans notices are in `dist/THREE-LICENSE.txt` and `dist/fonts/OFL.txt`. The Windows ZIP includes the Microsoft WebView2 redistribution notices in `Licenses/`.
-

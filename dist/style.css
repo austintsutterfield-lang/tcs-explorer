@@ -506,9 +506,6 @@ body.training main{visibility:hidden;pointer-events:none}
 #cx .cxStage canvas{filter:drop-shadow(0 6px 3px #14385210)}
 #cx .cxShadow{position:absolute;left:50%;transform:translate(-50%,-50%);background:radial-gradient(ellipse,#27526831,transparent 68%);filter:blur(7px);pointer-events:none}
 #cx .cxTags{position:absolute;inset:0;pointer-events:none}
-#cx .cxTags div{position:absolute;background:#ffffffed;border:1px solid #c5d8df;border-radius:8px;color:#234457;line-height:18px;padding:7px 12px;font-size:13px;font-weight:700;box-shadow:0 3px 10px #17354809;white-space:nowrap}
-#cx .cxTags i{position:absolute;height:1px;transform-origin:left center;background:#668f9f}
-#cx .cxTags i:after{content:"";position:absolute;right:-4px;top:-5px;width:7px;height:7px;border:2px solid white;border-radius:50%;background:#00877f;box-shadow:0 0 0 1px #10605c78}
 #cx .cxTools{position:absolute;z-index:2;left:50%;transform:translateX(-50%);bottom:clamp(14px,3.2vh,36px);background:#fffffff5;border:1px solid #d0dfe6;padding:5px;gap:2px;border-radius:14px;box-shadow:0 3px 6px #1c455709,0 10px 26px #1b405615}
 #cx .cxTools i{height:21px;margin:0 3px;width:1px;background:#d5e1e7}
 #cx .tool{width:38px;padding:0;color:#32536a}
@@ -611,7 +608,6 @@ body.training main{visibility:hidden;pointer-events:none}
  #cx .cxBrand svg{width:28px}
  #cx .cxSubject{display:none}
  #cx .cxHead{justify-content:center}
- #cx .cxTags div{font-size:11.5px;padding:4px 7px;line-height:16px}
 }
 @media(max-width:760px) and (min-height:501px){
  #cx{--gap:18px;grid-template-rows:55px minmax(0,1fr) 63px}
@@ -669,3 +665,45 @@ body.training main{visibility:hidden;pointer-events:none}
 }
 @media(prefers-reduced-motion:reduce){#cx *{transition:none!important}}
 
+/* Identifiers stay on the component. The legend doubles as a close-up control. */
+#cx .cxStage{inset:69px 0 137px}
+#cx .cxLegend{position:absolute;left:10px;right:10px;bottom:calc(clamp(14px,3.2vh,36px) + 65px);display:flex;justify-content:center;gap:8px}
+#cx .cxLegend button,#cx .cxSideLabel{background:#ffffffed;border:1px solid #c5d8df;border-radius:20px;line-height:1.22;padding:5px 13px 5px 6px;font-size:13px;min-height:35px;box-shadow:0 3px 10px #17354809}
+#cx .cxLegend button[aria-pressed=true]{border-color:var(--pin);box-shadow:0 0 0 1px var(--pin);color:var(--pin)}
+#cx .cxTags .cxPin,#cx .cxLegend b{display:grid;place-items:center;border-radius:50%;font-size:13px;line-height:1;font-weight:800;color:white;background:var(--pin);width:22px;height:22px;flex:none}
+#cx .cxTags .cxPin,#cx .cxSideLabel{position:absolute;transform:translate(-50%,-50%)}
+#cx .cxTags .cxPin{min-height:0;width:29px;height:29px;padding:0;pointer-events:auto;border:2px solid #fff;box-shadow:0 1px 3px #10263970,0 0 0 4px #ffffff65}
+#cx .cxTags .cxPin:hover{background:#092735;color:white;box-shadow:0 0 0 5px #ffffffa6}
+#cx .cxSideLabel{padding:8px 17px;font-weight:800;color:#006c61;border-color:#8fcac3;min-height:auto}
+#cx .cxSideLabel+span{color:#954116;border-color:#e6b596}
+#cx .cxCompare .cxStage{bottom:90px}
+#cx .cxCompare [data-cx=tags],#cx .cxCompare .cxTools i:last-of-type{display:none}
+#cx .cxCue{color:#006f66;background:#eaf7f5;border-radius:9px;padding:9px 13px;font-size:14px;font-weight:700;margin:10px 0}
+@media(max-height:780px){
+ #cx .cxLegend{bottom:66px}
+ #cx .cxStage{inset:58px 0 106px}
+ #cx .cxCompare .cxStage{bottom:64px}
+}
+@media(max-width:1020px),(max-height:500px){
+ #cx .cxLegend{gap:4px;left:4px;right:4px}
+ #cx .cxLegend button{padding:4px 8px 4px 4px;gap:4px;font-size:12px;min-height:30px;flex-shrink:1}
+ #cx .cxLegend b{width:18px;height:18px;font-size:11px}
+ #cx .cxTags .cxPin{width:23px;height:23px;font-size:11px;box-shadow:0 1px 4px #10263966}
+ #cx .cxSideLabel{padding:5px 10px;font-size:12px}
+}
+@media(max-width:890px){
+ #cx .cxHead:not(:has(.cxChoice)) .cxSubject{display:flex}
+}
+@media(max-width:760px),(max-height:500px){
+ #cx .cxStage{inset:42px 0 82px}
+ #cx .cxLegend{bottom:48px}
+ #cx .cxCompare .cxStage{bottom:44px;top:30px}
+ #cx .cxLegend button{line-height:1.1;font-size:11px;min-width:0}
+ #cx .cxHead:not(:has(.cxChoice))+.cxStage{top:30px}
+}
+@media(max-height:380px),(max-width:760px) and (max-height:645px){
+ #cx .cxStage{inset:37px 0 74px}
+ #cx .cxLegend{bottom:43px}
+ #cx .cxLegend button{padding:3px 5px;min-height:25px}
+}
+#cx .cxStill .cxTools :is([data-cx=motion],[data-cx=replay],i){display:none}

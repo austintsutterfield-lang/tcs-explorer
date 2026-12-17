@@ -11,7 +11,7 @@ const polar=(x,r,a)=>[x,-r*Math.cos(a),-r*Math.sin(a)]
 
 export function surface(s){
  const group=new T.Group(), labels=[], animate=[]
- const view=s.step===5||s.step===7?[s.compare?.21:.42,.61,1]:[.38,.33,1]
+ const view=[s.compare?.055:.42,.61,1]
  const cache=new Map()
  function material(c){
    if(c.isMaterial)return c
@@ -28,17 +28,6 @@ export function surface(s){
    node.position.set(x,y,z);group.add(node)
    return node
  }
- function textMaterial(draw,w=512,h=256){
-   const canvas=document.createElement('canvas')
-   canvas.width=w;canvas.height=h
-   const g=canvas.getContext('2d')
-   draw(g,w,h)
-   const map=new T.CanvasTexture(canvas)
-   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-   return new T.MeshBasicMaterial({map})
- }
- // A radial strip on the X axis. The longitudinal profile carries the
- // counterbores and bevels so that all exposed edges are true sections.
  function lathe(node,profile,c,a=-pi,b=pi,n=92){
    const pos=[],idx=[],uv=[],colors=[]
    for(let i=0;i<profile.length;i++){
@@ -186,166 +175,18 @@ export function surface(s){
      }
    }
    if(s.compare){
-     const title=pass?missed?'Corrosion risk':'Passive film':missed?'Residue left':'Cleaned bore'
+     const title=pass?missed?'Untreated':'Passivated':missed?'Residue left':'Cleaned bore'
      labels.push([title,...polar(x+.22*h,R-.055,.41)])
    }else{
-     labels.push(['316L section',...polar(-h*.78,D-.07,b)])
+     labels.push(['Stainless pipe',...polar(-h*.78,D-.07,b)])
      labels.push([pass?missed?'Corrosion risk':'Oxide • enlarged':missed?'Oil & debris':'Oil removal',...polar(x+.22*h,R-.045,.41)])
    }
- }
- function sampling(){
-   const final=s.step===13, held=s.lab==='hold'||s.fault, pass=s.lab==='pass'&&!held
-   const taken=!!s.sample||held||pass
-   const fluid=final?0x28afa7:0x53b6eb, id=s.sampleID||(final?'TCS-013':'TCS-009')
-   const status=held?'HOLD':pass?'REVIEWED':'PENDING'
-   const statusColor=held?'#ae401f':pass?'#007161':'#385670'
-   const x=-.86, y=2.69, z=.17
-   const box=(at,d,c,parent)=>add(new T.BoxGeometry(...d),c,at,parent)
-   function shaft(p,q,r,c,n=36,node){
-     const v=V(...q).sub(V(...p)),mid=V(...p).addScaledVector(v,.5)
-     const m=add(new T.CylinderGeometry(r,r,v.length(),n),c,mid.toArray(),node)
-     m.quaternion.setFromUnitVectors(V(0,1,0),v.normalize())
-     return m
-   }
-   function tube(path,r,c,node){
-     const curve=new T.CatmullRomCurve3(path.map(p=>V(...p)))
-     return add(new T.TubeGeometry(curve,32,r,16),c,[0,0,0],node)
-   }
-   function revolved(profile,c,node){
-     const geom=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),60)
-     return add(geom,c,[0,0,0],node)
-   }
-   // Brushed drip tray with rolled metal lip and a perforated insert.
-   for(const i of [-1,1])for(const j of [-1,1])shaft([i*1.93,0,j*.89],[i*1.93,.075,j*.89],.108,navy)
-   box([0,.11,.04],[4.32,.12,2.29],dark)
-   box([0,.17,.04],[4.21,.05,2.22],0x819aa7)
-   for(const i of [-1,1]){
-     box([0,.176,.04+i*1.13],[4.32,.105,.036],steel)
-     box([i*2.143,.176,.04],[.036,.105,2.26],bright)
-   }
-   const slots=new T.InstancedMesh(new T.BoxGeometry(.022,.004,.182),material(dark),43*8)
-   group.add(slots)
-   for(let i=0;i<43;i++)for(let j=0;j<8;j++)
-     slots.setMatrixAt(i*8+j,new T.Matrix4().makeTranslation(-1.995+.095*i,.196,-.87+.25*j))
-   // A continuous header and a short sample takeoff. Pipe saddles support
-   // both sides; the transparent vessel stands clear of the outlet.
-   const hdr=subgroup(0,y,-.91),R=.27
-   lathe(hdr,[[-2.38,R],[2.38,R],[2.38,R+.044],[-2.38,R+.044],[-2.38,R]],steel)
-   for(const sign of [-1,1]){
-     const X=1.78*sign
-     box([X,1.29,-.91],[.082,2.22,.14],dark)
-     box([X,.24,-.91],[.36,.09,.28],steel)
-     shaft([X-.085,y,-.91],[X+.085,y,-.91],.341,navy)
-     shaft([X-.065,y,-.91],[X+.065,y,-.91],.354,steel)
-     box([X,y-.32,-.91],[.22,.13,.33],steel)
-     shaft([X-.06,y-.34,-.905],[X-.06,y-.34,-.722],.045,dark,6)
-     shaft([X+.06,y-.34,-.905],[X+.06,y-.34,-.722],.045,dark,6)
-     const seal=subgroup(0,y,-.91);seal.scale.x=sign
-     lathe(seal,[[2.405,R],[2.405,.405],[2.348,.405],[2.307,.317]],bright)
-     lathe(seal,[[2.406,.35],[2.406,.375]],dark)
-     lathe(seal,[[2.105,.315],[2.19,.315]],teal)
-   }
-   const line=(a,b,r,c,n)=>shaft([x,y,a],[x,y,b],r,c,n)
-   line(-.78,-.121,.131,steel)
-   line(-.638,-.555,.175,steel)
-   line(-.57,-.495,.196,dark,6)
-   line(-.495,-.422,.184,bright,6)
-   line(-.425,-.18,.209,steel)
-   line(-.36,-.335,.211,navy)
-   line(-.18,-.11,.184,dark,6)
-   line(-.11,-.055,.139,bright)
-   tube([[x,y,-.075],[x,y,-.02],[x,y-.025,.065],[x,y-.103,.145],[x,y-.189,z],[x,2.27,z]],.094,steel)
-   const spout=(a,b,r,c,n)=>shaft([x,a,z],[x,b,z],r,c,n)
-   spout(2.26,2.376,.135,dark,6)
-   spout(2.18,2.26,.105,bright)
-   spout(2.061,2.19,.069,steel)
-   spout(2.059,2.065,.051,navy)
-   shaft([x,y+.14,-.293],[x,3.11,-.293],.075,dark)
-   shaft([x,y+.2,-.293],[x,y+.316,-.293],.118,bright,6)
-   const handle=subgroup(x,3.057,-.293)
-   box([.169,0,0],[.58,.067,.143],dark,handle)
-   box([.61,.004,0],[.613,.098,.177],0x08628e,handle)
-   shaft([0,.027,0],[0,.087,0],.095,bright,6,handle)
-   shaft([0,.087,0],[0,.098,0],.048,navy,18,handle)
-   // Bottle and cap are separate meshes; the sample level stays in view
-   // after the draw, when the bottle has been moved out from under the port.
-   const bottle=subgroup(x,.197,z),lid=subgroup()
-   const glass=new T.MeshPhongMaterial({color:0xadd4dd,specular:0xffffff,shininess:74,transparent:true,depthWrite:false,opacity:.29,side:T.DoubleSide})
-   const shell=revolved([[.001,.035],[.38,.035],[.44,.003],[.464,.027],[.485,.097],[.485,1.032],[.462,1.10],[.277,1.217],[.229,1.26],[.229,1.542],[.192,1.542],[.192,1.25],[.433,1.04],[.443,.138],[.378,.098],[.001,.098]],glass,bottle)
-   shell.renderOrder=3
-   for(const [r,h,v] of [[.464,.088,.014],[.475,.132,.014],[.475,1.024,.012],[.23,1.31,.021],[.232,1.397,.016],[.232,1.469,.016],[.218,1.53,.024]]){
-     const m=add(new T.TorusGeometry(r,v,8,60),0xc3dfe5,[0,h,0],bottle)
-     m.rotation.x=pi/2
-   }
-   const liquid=add(new T.CylinderGeometry(.441,.439,1,54),new T.MeshPhongMaterial({color:fluid,shininess:85,specular:0xc3e0ef,transparent:true,opacity:.85}),[0,.1,0],bottle)
-   liquid.renderOrder=2
-   const stream=spout(.3,2.066,.029,fluid)
-   const paper=textMaterial((g,w,h)=>{
-     g.fillStyle='#fcfdfb';g.fillRect(0,0,w,h)
-     g.fillStyle=final?'#067e77':'#166694';g.fillRect(0,0,w,75)
-     g.fillStyle='#ffffff';g.font='700 51px Arial';g.fillText(final?'PG25':'FINAL RINSE',21,57)
-     g.fillStyle=s.fault?'#ae401f':'#173645';g.font='700 65px Arial';g.fillText(s.fault?'TCS-081':id,19,147)
-     g.fillStyle='#18323f'
-     for(let i=0;i<71;i++)g.fillRect(22+i*6.45,173,1.5+(i*7%4),58)
-   })
-   add(new T.CylinderGeometry(.489,.489,.539,48,1,true,-.73,2.05),paper,[0,.589,0],bottle)
-   const capMaterial=material(0x0e527a)
-   shaft([0,-.118,0],[0,.12,0],.265,capMaterial,60,lid)
-   shaft([0,.117,0],[0,.131,0],.25,0x276f8f,48,lid)
-   shaft([0,-.147,0],[0,-.106,0],.269,navy,52,lid)
-   for(let i=0;i<42;i++){
-     const a=i*tau/42
-     const m=box([.263*Math.sin(a),.001,.263*Math.cos(a)],[.013,.183,.014],0x25709a,lid)
-     m.rotation.y=a
-   }
-   // A readable, fictional chain-of-custody record. Its state comes only
-   // from the lab / ID controls, never from the colour or clarity of a sample.
-   const card=subgroup(.965,.218,.16)
-   card.rotation.y=.16
-   card.rotation.x=-.21
-   box([0,.928,0],[1.468,1.887,.071],navy,card)
-   box([.95,.226,.09],[1.56,.06,.67],dark)
-   const page=textMaterial((g,w,h)=>{
-     g.fillStyle='#fcfcfb';g.fillRect(0,0,w,h)
-     g.fillStyle='#0c5364';g.fillRect(0,0,w,115)
-     g.fillStyle='#fff';g.font='bold 46px Arial';g.fillText('LAB RECORD',34,85)
-     g.fillStyle='#597580';g.font='bold 28px Arial';g.fillText('SAMPLE ID',34,174)
-     g.fillStyle='#143542';g.font='bold 65px Arial';g.fillText(id,30,244)
-     g.fillStyle='#c2d5dc';g.fillRect(34,281,444,3)
-     g.fillStyle='#597580';g.font='bold 28px Arial';g.fillText('SOURCE',34,331)
-     g.fillStyle='#133a49';g.font='bold 39px Arial';g.fillText(final?'PG25 return':'Rinse return',34,386)
-     g.fillStyle=statusColor;g.fillRect(34,427,444,94)
-     g.fillStyle='#fff';g.textAlign='center';g.font='bold 46px Arial';g.fillText(status,w/2,492)
-     g.fillStyle='#274656'
-     for(let i=0;i<69;i++)g.fillRect(34+i*6.36,562,1.5+(i*7%4),61)
-   },512,665)
-   add(new T.PlaneGeometry(1.34,1.734),page,[0,.924,.039],card)
-   box([0,1.824,.052],[.574,.112,.042],steel,card)
-   for(const side of [-1,1])shaft([side*.216,1.82,.067],[side*.216,1.82,.08],.022,dark,12,card)
-   const done=held||pass
-   animate.push(t=>{
-     const time=done?6:taken?t:0
-     const fill=smooth((time-.46)/2.25)
-     const move=smooth((time-2.83)/.56),seal=smooth((time-3.4)/.9)
-     handle.rotation.y=-pi*.5*smooth(time/.43)*(1-smooth((time-2.36)/.43))
-     bottle.position.z=z+.43*move
-     stream.visible=time>.4&&time<2.7
-     stream.scale.set(.96*Math.min(smooth((time-.4)/.18),1-smooth((time-2.45)/.25)),1-.44*fill,1)
-     stream.position.y=2.066-.883*stream.scale.y
-     stream.scale.z=stream.scale.x
-     liquid.visible=fill>0
-     liquid.scale.y=.869*fill
-     liquid.position.y=.1+.4345*fill
-     lid.position.set(x-.85+.85*smooth((seal-.32)*2.05),.35+1.61*smooth(seal*2.38)-.27*smooth((seal-.8)*5),.704-.104*seal)
-     lid.rotation.y=seal*4.4
-   })
-   labels.push(['Sample port',x,2.267,z],[s.fault?'ID mismatch':held?'Lab hold':pass?'Lab reviewed':'Lab record',.945,.83,.09])
  }
  if(s.step===5||s.step===7){
    if(s.compare){section(-1.78,1.35,false);section(1.78,1.35,true)}
    else section(0,2.41,!!s.fault)
- }else sampling()
- function update(t){for(const fn of animate)fn(t)}
+ }
+ function update(t){for(const fn of animate)fn(s.step===7?12:t)}
  update(0)
  return {group,view,labels,update}
 }

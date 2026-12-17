@@ -1,22 +1,84 @@
 import assert from 'node:assert/strict'
+import {stages} from '../dist/cxGuide.js'
+import {connections} from '../dist/cxConnections.js'
 import {defaults as p,solve,testTrace,labCheck} from '../dist/cxMath.js'
+
 const near=(x,y)=>assert(Math.abs(x-y)<1e-7, x+' differs from '+y)
-for(const head of [10,80,180])for(const bore of [25,50,80])for(const branch of [0,1,8])for(const fault of [false,true])for(const filter of ['clean','loaded']){
- const z=solve({...p,head,bore},{step:4,branch,fault,filter})
- near(z.rates.reduce((a,b)=>a+b),z.Q)
- near(z.filterDP+z.branchDP+z.headerDP,z.pumpDP)
+const area=bore=>Math.PI*(bore/2000)**2
+const loss=(bore,length,K,v)=>.5*(.025*length/(bore/1000)+K)*v**2
+
+// All eight together and each possible single rack branch. The end loop
+// and both CDU jumpers must remain open for every temporary flush lineup.
+for(const head of [10,80,180])for(const bore of [25,50,80])for(const branch of [0,1,2,3,4,5,6,7,8])for(const filter of ['clean','loaded']){
+ const z=solve({...p,head,bore},{step:4,branch,filter})
+ const n=branch?1:8
+ const rackRate=z.rates.reduce((a,b)=>a+b,0)
+ assert.equal(z.rates.length,8)
+ assert.equal(z.velocities.length,8)
  assert(z.removed>=0&&z.removed<=100&&z.Q>0&&z.volume>0)
- if(branch)assert(z.rates.filter(Boolean).length===1)
- else near(z.rates[7],z.rates[0]*(fault?.25:1))
- if(!branch&&!fault)near(z.vMin,z.Q/8/60000/(Math.PI*(bore/2000)**2))
+ assert(z.endRate>0&&z.cduRate>0&&rackRate>0)
+ near(rackRate+z.endRate,z.headerRate)
+ near(z.headerRate+2*z.cduRate,z.Q)
+ near(z.volume,p.skidLitres+1000*(n*area(bore)*p.length+area(p.headerID)*p.headerLength+area(80)*3+2*area(100)*4))
+ near(z.vMin,rackRate/n/60000/area(bore))
+ near(z.headerV,z.headerRate/60000/area(p.headerID))
+ near(z.endVelocity,z.endRate/60000/area(80))
+ near(z.cduVelocity,z.cduRate/60000/area(100))
+ for(let i=0;i<8;i++){
+  const active=!branch||i+1===branch
+  near(z.rates[i],active?rackRate/n:0)
+  near(z.velocities[i],active?z.vMin:0)
+ }
+ // Independent pressure balance for each path from the skid and back.
+ near(z.headerDP,loss(p.headerID,p.headerLength,9,z.headerV))
+ near(z.branchDP,loss(bore,p.length,20,z.vMin))
+ near(z.branchDP,loss(80,3,24,z.endVelocity))
+ near(z.filterDP+z.branchDP+z.headerDP,z.pumpDP)
+ near(z.filterDP+loss(100,4,20,z.cduVelocity),z.pumpDP)
 }
-assert(solve(p,{branch:8,step:4,fault:true}).Q<solve(p,{branch:8,step:4}).Q)
+assert(solve(p,{branch:8}).vMin>solve(p,{branch:0}).vMin)
 assert(solve(p,{filter:'loaded'}).Q<solve(p,{filter:'clean'}).Q)
 near(solve({...p,efficiency:0},{}).removed,0)
-near(testTrace({fault:true,phase:'test'},12),.73)
-near(testTrace({fault:true,phase:'repair'},12),0)
-near(testTrace({fault:true,phase:'retest'},11),1)
-assert.equal(labCheck(p,9),'pending')
-assert.equal(labCheck({...p,rinseMax:10,rinseResult:15},9),'hold')
-assert.equal(labCheck({...p,coolantMax:5,coolantResult:5},13),'pass')
-console.log('Commissioning flow balance, pressure losses, volume, filtration, pressure trace and sample checks passed.')
+near(solve({...p,elapsed:0},{}).removed,0)
+assert.equal(solve(p,{}).meets,null)
+assert.equal(solve({...p,velocity:.01},{}).meets,true)
+assert.equal(solve({...p,velocity:20},{}).meets,false)
+assert.equal(p.airTest,70)
+assert.equal(p.test,90)
+assert.equal(p.facilityTest,null)
+assert.equal(p.airHold,null)
+for(const t of [3,4,5,6,8,12,30])near(testTrace({step:1,fault:true,phase:'test'},t),1)
+near(testTrace({step:2,fault:true,phase:'test'},12),.73)
+near(testTrace({step:12,fault:true,phase:'repair'},12),0)
+near(testTrace({step:12,fault:true,phase:'retest'},11),1)
+assert.equal(labCheck(p),'pending')
+assert.equal(labCheck({...p,rinseMax:10,rinseResult:15}),'hold')
+assert.equal(labCheck({...p,rinseMax:5,rinseResult:5}),'pass')
+// The factory test and first hydro are distinct. No commissioning stage
+// follows the final test. Compare both CDU bays before and after tie-in.
+assert.equal(stages.length,12)
+assert.match(stages[0].title,/pneumatic/i)
+assert.match(stages.at(-1).title,/hydrostatic/i)
+for(const step of [1,4,6,7,10])assert.equal(stages[step-1].defect,'')
+for(const step of [2,3,4,5,6,8]){
+ const {uPaths}=connections({step})
+ assert.equal(uPaths.length,2)
+ for(const [i,path] of uPaths.entries()){
+  near(path[0][2],i===0?1.82:-1.82)
+  near(path[0][0],-5.98)
+  near(path.at(-1)[0],-5.16)
+  near(path[0][2],path.at(-1)[2])
+  assert(path.every(point=>point[1]>3),'Bypass clears the protected roof connections')
+ }
+}
+const swap=connections({step:10,tie:'animate'})
+const visible=scene=>scene.group.children.filter(o=>o.visible).length
+for(const [t,tie] of [[0,'before'],[6,'after'],[0,'before']]){
+ swap.update(t)
+ assert.equal(visible(swap),visible(connections({step:10,tie})))
+}
+for(const step of [11,12])assert.equal(connections({step}).uPaths.length,0)
+const fws=connections({step:12,primary:true})
+const [[,valve],[,main]]=fws.labels
+assert(main<valve&&valve<fws.primaryPort[0],'The test connection is on the CDU side of the valve')
+console.log('Commissioning stage sequence, CDU interfaces, loop flows, pressure losses, volume, filtration, test traces and rinse sample checks passed.')

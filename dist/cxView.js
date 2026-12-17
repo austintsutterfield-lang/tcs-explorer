@@ -1,6 +1,7 @@
 import * as T from './three.js'
 import {hydro} from './cxHydro.js'
-import {skid} from './cxSkid.js'
+import {pod} from './cxPod.js'
+import {sampleScene} from './cxTech.js'
 import {surface} from './cxSurface.js'
 import {impact} from './cxImpact.js'
 import {software} from './cxFallback.js'
@@ -9,6 +10,8 @@ const V=(...p)=>new T.Vector3(...p)
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 export function makeView(host,onTick){
  const canvas=host.querySelector('canvas'),tags=host.querySelector('.cxTags'),shadow=host.querySelector('.cxShadow')
+ const legend=host.parentElement.querySelector('.cxLegend')
+ let still=false,direct=false,selected=-1,tween=null,centerAt=null,weight=0,closeUp=2.5
  const cam=new T.OrthographicCamera(-1,1,1,-1,.01,1000),scene=new T.Scene()
  const hemi=new T.HemisphereLight(0xffffff,0x7588aa,2),key=new T.DirectionalLight(0xffffff,2.2),rim=new T.DirectionalLight(0xffffff,.7)
  key.position.set(-4,7,5);rim.position.set(6,3,2);scene.add(hemi,key,rim)
@@ -31,7 +34,7 @@ export function makeView(host,onTick){
  function reset(){
   const [x,y,z]=model.view
   az=Math.atan2(x,z);el=Math.atan2(y,Math.hypot(x,z))
-  zoom=1;needs=dirty=true
+  zoom=1;selected=-1;centerAt=tween=null;weight=0;needs=dirty=true
  }
  function frame(){
   const dir=V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el))
@@ -39,8 +42,10 @@ export function makeView(host,onTick){
   const m=new T.Matrix4(),b=new T.Box3()
   fitBox.makeEmpty()
   model.group.updateMatrixWorld(true)
-  model.group.traverseVisible(o=>{
-   if(!o.geometry||o.isSprite)return
+  if(model.focusBox){
+   fitBox.set(...model.focusBox.map(p=>V(...p))).applyMatrix4(cam.matrixWorldInverse)
+  }else model.group.traverseVisible(o=>{
+   if(!o.geometry||o.isSprite||o.userData.ignoreFit)return
    const geometry=o.isInstancedMesh?o:o.geometry
    if(!geometry.boundingBox)geometry.computeBoundingBox()
    m.multiplyMatrices(cam.matrixWorldInverse,o.matrixWorld)
@@ -48,44 +53,52 @@ export function makeView(host,onTick){
    fitBox.union(b)
   })
   const center=fitBox.getCenter(V()),size=fitBox.getSize(V())
+  if(centerAt)center.lerp(centerAt.clone().applyMatrix4(cam.matrixWorldInverse),weight)
   const small=width<570||height<395
-  const margin=showLabels?Math.min(small?36:67,height*.16):14
-  const scale=Math.min((width-(small?20:66))/size.x,(height-2*margin)/size.y)*zoom
+  const margin=direct?Math.min(small?31:50,height*.21):Math.min(small?14:24,height*.13)
+  const scale=Math.min((width-(small?28:56))/size.x,(height-2*margin)/size.y)*zoom
   const halfW=width/(2*scale),halfH=height/(2*scale)
   Object.assign(cam,{left:center.x-halfW,right:center.x+halfW,top:center.y+halfH,bottom:center.y-halfH})
   cam.updateProjectionMatrix()
   const w=scale*size.x,h=scale*size.y
   shadow.style.cssText='top:'+(height/2+h*.37)+'px;width:'+w*.95+'px;height:'+Math.min(92,h*.37)+'px;opacity:'+clamp(1-Math.abs(el-.45)*.68,0,1)
-  if(showLabels)positionLabels(h)
+  if(showLabels||direct)positionLabels(h)
   needs=false;dirty=true
  }
+ function select(i){
+  entry=0
+  selected=i===selected?-1:i
+  const end=selected<0?null:V(...labels[selected].pos)
+  tween={start:performance.now(),from:centerAt||end,to:end||centerAt,fromZ:zoom,toZ:end?closeUp:1,fromW:weight,toW:end?1:0}
+  needs=true
+ }
  function positionLabels(h){
-  const short=height<350||width<500,margin=short?4:14
-  const a=labels.map(l=>{
-   const p=V(...l.pos).project(cam)
+  const small=width<520||height<320
+  const pad=small?12:16, used=[]
+  for(const [i,{pos,tag,key}] of labels.entries()){
+   const p=V(...pos).project(cam)
    const x=(p.x+1)*width/2,y=(1-p.y)*height/2
-   const W=l.tag.offsetWidth,H=l.tag.offsetHeight
-   l.tag.style.visibility=x<0||y<0||x>width||y>height?'hidden':'visible'
-   return {...l,x,y,W,H,top:y<height*.5}
-  })
-  if(a.length===3&&a.every(l=>l.top===a[0].top)){
-   const sorted=a.slice().sort((a,b)=>a.y-b.y)
-   if(sorted[0].top)sorted[2].top=false
-   else sorted[0].top=true
-  }
-  for(const side of [false,true]){
-   const row=a.filter(l=>l.top===side).sort((a,b)=>a.x-b.x)
-   let prev=margin
-   for(let i=0;i<row.length;i++){
-    const l=row[i],{x,y,W,H,tag,line}=l
-    const max=width-margin-row.slice(i).reduce((n,l)=>n+l.W+6,-6)
-    const left=clamp(x-W/2+(x<width*.48?-1:1)*Math.min(width*.07,62),prev,max)
-    prev=left+W+6
-    const top=side?Math.max(margin,height*.5-h*.5-(short?42:81)):Math.min(height-H-margin,height*.5+h*.5+(short?16:48))
-    tag.style.left=left+'px';tag.style.top=top+'px'
-    const dx=x-(left+W/2),dy=y-(top+(side?H:0)),d=Math.hypot(dx,dy)
-    line.style.cssText='left:50%;top:'+(side?H:0)+'px;width:'+d+'px;transform:rotate('+Math.atan2(dy,dx)+'rad)'
+   const chosen=selected===i
+   if(key)key.setAttribute('aria-pressed',chosen)
+   tag.hidden=x<0||y<0||x>width||y>height||selected!==-1
+   if(tag.hidden)continue
+   let X=x,Y=y
+   if(direct){
+    const w=tag.offsetWidth/2+3
+    X=clamp(x,w,width-w)
+    Y=Math.max(14,(height-h)/2-20)
+    if(used.some(([a])=>Math.abs(a-X)<2*w))Y+=tag.offsetHeight+3
+   }else{
+    // Keep the numbered badges adjacent to the feature without obscuring it.
+    const preferred=labels[i].offset
+    for(const [dx,dy] of [preferred,[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,1],[1,1],[-1,-1]]){
+     X=clamp(x+dx*(pad+3),pad,width-pad)
+     Y=clamp(y+dy*(pad+3),pad,height-pad)
+     if(used.every(([a,b])=>Math.hypot(a-X,b-Y)>2*pad))break
+    }
    }
+   used.push([X,Y])
+   tag.style.left=X+'px';tag.style.top=Y+'px'
   }
  }
  function dispose(){
@@ -94,24 +107,43 @@ export function makeView(host,onTick){
   const used=new Set()
   model.group.traverse(o=>{
    if(o.isInstancedMesh)o.dispose()
-   if(o.geometry)used.add(o.geometry)
-   for(const m of [o.material].flat())if(m){used.add(m);if(m.map)used.add(m.map)}
+   if(o.geometry&&!o.userData.shared)used.add(o.geometry)
+   for(const m of [o.material].flat())if(m){used.add(m);if(m.map&&!o.userData.shared)used.add(m.map)}
   })
   used.forEach(m=>m.dispose())
  }
  function load(s,keep=false){
   dispose()
   const step=s.step
-  model=s.impact?impact(s):s.permanent?hydro({...s,step:11,fault:false}):
-    [1,2,10,11,12].includes(step)?hydro(s):[3,4,6,8].includes(step)?skid(s):surface(s)
+  still=step===7
+  host.parentElement.classList.toggle('cxStill',still)
+  direct=!s.impact&&s.compare&&!s.whole
+  const fullPod=!s.impact&&![1,7,9,10,12].includes(step)&&(step!==5||s.whole)
+  closeUp=fullPod?3.1:step===9?1.78:2.1
+  model=s.impact?impact(s):step===1?hydro(s):step===9?sampleScene(s):
+    step===7||step===5&&!s.whole?surface(s):pod(s)
   scene.add(model.group)
-  tags.replaceChildren()
-  labels=model.labels.map(([title,...pos])=>{
-    const tag=document.createElement('div'),line=document.createElement('i')
-    tag.textContent=title;tag.append(line);tags.append(tag)
-    return {pos,tag,line}
+  tags.replaceChildren();legend.replaceChildren()
+  tags.hidden=!showLabels&&!direct;legend.hidden=!showLabels||direct
+  host.parentElement.classList.toggle('cxCompare',direct)
+  labels=model.labels.map(([title,...pos],i)=>{
+    const tag=document.createElement(direct?'span':'button')
+    tag.className=direct?'cxSideLabel':'cxPin'
+    tags.append(tag)
+    if(direct){tag.textContent=title;return {pos,tag}}
+    const key=document.createElement('button'),n=document.createElement('b')
+    const shade=['#086e72','#2854a1','#984919','#653f95'][i%4]
+    tag.textContent=n.textContent=i+1;tag.setAttribute('aria-label',title)
+    key.append(n,title);legend.append(key)
+    for(const el of [tag,key]){
+     el.type='button';el.style.setProperty('--pin',shade)
+     el.title='Zoom to '+title+' · select again to return'
+     el.onclick=()=>select(i)
+    }
+    const offset=step===9&&i===2?[1,1]:title==='CDU bypass'?[1,-1]:[0,-1]
+    return {pos,tag,key,offset}
   })
-  if(!keep||az===undefined)reset()
+  if(!keep||az===undefined||selected>=0||tween)reset()
   t=running?0:12;model.update(t);resize()
   entry=!reduced&&!keep&&running?performance.now():0
   if(entry)host.animate([{opacity:.15},{opacity:1}],{duration:360,easing:'ease-out'})
@@ -123,12 +155,20 @@ export function makeView(host,onTick){
   const dt=previous?Math.min(.35,(now-previous)/1000):0
   previous=now
   if(running)t+=dt
-  if(!needs&&!dirty&&(!running||now-lastRender<(gpu?16:52)))return
+  if(!entry&&!tween&&!needs&&!dirty&&(still||!running||now-lastRender<(gpu?16:52)))return
   lastRender=now
   if(entry){
    const u=clamp((now-entry)/840,0,1)
    zoom=1-.1*(1-u)**3
    if(u>=1)entry=0
+   needs=true
+  }
+  if(tween){
+   const k=tween,u=reduced?1:1-(1-clamp((now-k.start)/460,0,1))**3
+   centerAt=k.from?.clone().lerp(k.to,u)
+   weight=k.fromW+(k.toW-k.fromW)*u
+   zoom=k.fromZ+(k.toZ-k.fromZ)*u
+   if(u===1)tween=null
    needs=true
   }
   model.update(t)
@@ -140,6 +180,7 @@ export function makeView(host,onTick){
  function magnify(f){entry=0;zoom=clamp(zoom*f,.55,3.2);needs=true}
  host.onwheel=e=>{e.preventDefault();magnify(Math.exp(-clamp(e.deltaY,-250,250)*.0016))}
  host.onpointerdown=e=>{
+  if(e.target.closest("button"))return
   entry=0;host.setPointerCapture(e.pointerId)
   drag.set(e.pointerId,[e.clientX,e.clientY]);host.classList.add('moving')
  }
@@ -157,5 +198,10 @@ export function makeView(host,onTick){
    setActive(v){active=v;previous=0;if(active)resize()},
    restart(){t=0;dirty=true;previous=0;running=true},
    get running(){return running},toggle(){running=!running;if(running&&t>=11)t=0;entry=0;return running},
-   labels(){tags.hidden=showLabels;showLabels=!showLabels;needs=true;return showLabels}}
+   labels(){
+    if(direct)return showLabels
+    tags.hidden=legend.hidden=showLabels;showLabels=!showLabels
+    if(selected>=0)reset()
+    needs=true;return showLabels
+   }}
 }

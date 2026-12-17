@@ -74,7 +74,7 @@ function cabinetDoors(group,parts){
 // Metres, schematic proportions. +Y is up, +Z is the near row.
 // All runs follow flow order. Each mesh has an equipment ID for picking.
 export const supply=0x247eae,hot=0xd16a41
-export function build(){
+export function build({commissioning=false}={}){
 const group=new T.Group(), feet=group.userData.feet=[], routes=[],parts={},batches=new Map(),textures=[]
 const V=(...p)=>new T.Vector3(...p),Y=V(0,1,0),Z=V(0,0,1),X=V(1,0,0)
 const blue=supply,ink=0x293c49,black=0x182833,coal=0x405565,graph=0x506574,steel=0xa4b6bf,bright=0xd4dfe4,white=0xe6ebed,silver=0xbbc9cf,gold=0xbe9148,orange=0xdd903c,seal=0x314855,brass=0x9d753d,light=0x6ccbc1
@@ -213,7 +213,7 @@ function drain(key,tag,x,y,z){
 const rackXs=[.62,1.82,3.02,4.22]
 const yS=4.60,yR=5.28,zS=-.42,zR=.42
 const AS=-.747,dropX=-1.60,BT=-2.81,stationZ=zR,endZ=2.39
-const cduX=-5.61,sx=cduX-.37,rx=cduX+.45,roof=2.77,rackRoof=2.48
+const cduX=-5.61,sx=cduX-.37,rx=cduX+.45,roof=2.77,rackRoof=commissioning?2.67:2.48
 const headerR=.146,riserR=.119,cduR=.060,rackR=.064,manifoldR=.043
 const trainZ=[1.82,-1.82]
 // The far-end crossover is shut at design demand.
@@ -512,9 +512,11 @@ for(let i=0;i<8;i++){
    // Branch neck and reducer at the rack roof are part of the fixed pipework.
    const main=c===blue?zS:zR
    collar(V(px,h,main+dir*.156),Z,.077,.093,c)
+   if(!commissioning){
    cylinder(V(px,2.39,z),V(px,rackRoof,z),manifoldR,steel,18,rackR)
    drum(px,2.512,z,.112,.083,graph,12)
    drum(px,2.582,z,.089,.072,steel,12)
+   }else coupling(V(px,2.68,z),Y,rackR)
    coupling(V(px,h,z-dir*.354),Z,rackR)
  }
  rackShutoff(key,left,z,dir,false)
