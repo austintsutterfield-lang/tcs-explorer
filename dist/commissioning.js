@@ -150,10 +150,10 @@ export function commissioning(resizeEquipment){
   let note=impact?impact[2]:issue?current.problem:current.why
   if(s.phase==='repair')note='The isolated boundary is at zero pressure in this example. Only authorized personnel can verify safe conditions and complete a repair.'
   if(s.phase==='retest')note='The repaired joint is included in a new witnessed test. Keep the original failure, repair and retest records together.'
-  if(s.step===9&&s.compare&&!impact)copy='The report for PG25-009 meets the specified checks. PG25-010 is on hold because its glycol concentration is outside the approved range.'
-  if(s.step===6&&s.compare&&!impact)copy='Passivation helps protect clean stainless pipe. The untreated example shows how residual free iron can rust.'
-  if(s.step===6&&s.compare&&!impact)note='Loose particles from the pipe wall can reach the branch valves when the pod starts circulating.'
-  if(s.step===9&&s.compare&&!impact)note='Bottle PG25-009 came from the air separator drain. Matching that ID to the report keeps the two results separate.'
+  if(s.step===9&&s.compare&&!impact)copy='Sample PG25-009 from the air separator drain meets the specified checks. PG25-010 is on hold because its glycol concentration falls outside the approved range.'
+  if(s.step===6&&s.compare&&!impact)copy='The cutaway shows the protective film on the treated pipe in teal. Rust spots mark residual free iron on the untreated surface.'
+  if(s.step===6&&s.compare&&!impact)note='Passivation reduces the risk of corrosion. Rust particles can break loose and restrict flow through branch valves or cold plates.'
+  if(s.step===9&&s.compare&&!impact)note='Two clear samples can have different glycol concentrations. A lab check helps prevent the crew from accepting an out-of-spec fill based on appearance alone.'
   const subhead=impact?'If debris gets through':s.phase==='repair'?'Repair hold point':s.phase==='retest'?'Witness the retest':issue?'What went wrong':'Why it matters'
   const intro=`<h1 tabindex="-1" aria-live="polite">${title}</h1><p class="cxIntro">${copy}</p>
   <div class="cxNote ${issue?'warn':''}"><div class="cxMedallion">${icon(issue?'alert':'insight')}</div><div><h3>${subhead}</h3><p>${note}</p></div></div>`

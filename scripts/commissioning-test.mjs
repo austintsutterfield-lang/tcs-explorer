@@ -177,8 +177,10 @@ assert.deepEqual(arrows.instanceMatrix.array,initial)
 console.log('Commissioning sequence, drying, interfaces, EVs, hoses, flow, pressure traces and both load banks passed.')
 
 // The flush tour always returns through the pod before changing details.
-assert.match(stages[3].why,/both CDUs are bypassed/i)
-assert.match(stages[3].why,/skid filter/i)
+assert.match(stages[3].body,/both CDUs are bypassed/i)
+assert.match(stages[3].body,/skid filter/i)
+assert.doesNotMatch(stages[3].why,/bypassed|skid filter/i)
+assert.match(stages[3].why,/coolant flow/i)
 assert.match(stages[10].body,/DV-02.*AS-01/)
 assert.match(stages[13].body,/CDU A/)
 assert.deepEqual([0,4,7,12,13.5,15,19,23,24].map(t=>flushFrame(t).part),[0,0,1,0,0,0,2,0,0])
