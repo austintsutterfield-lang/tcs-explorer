@@ -201,7 +201,7 @@ function overhead(group,s,moving,labels,primary){
 
 // The facility ports are on the +Z side of each cabinet in model.js.
 // The larger common headers are outside the two closed valve seats.
-function facility(b){
+function facility(b,dual){
  const headerX=-8.05, nozzleX=-6.311, valveX=-7.385
  const supply=0x108f85,ret=0x89699f
  for(const [h,k,offset,color] of [[4.55,2.16,1.55,supply],[3.55,1.372,1.98,ret]]){
@@ -210,7 +210,7 @@ function facility(b){
   for(const [z,sign] of [[start,-1],[end,1]]){
    b.cyl([headerX,h,z],Z,.272,.082,steel,36)
    b.cyl([headerX,h,z+sign*.043],Z,.234,.008,navy,36)
-   b.cyl([headerX,h,z-sign*.195],Z,.258,.102,color,36)
+   b.cyl([headerX,h,z-sign*.195],Z,.258,.102,dual?gunmetal:color,36)
   }
   for(const z of [.69,2.62]){
    b.cyl([headerX,h,z],Z,.276,.079,steel,32)
@@ -259,10 +259,43 @@ function facility(b){
  b.cyl([nozzleX-.53,y,z],X,.053,.188,steel,12)
  b.cyl([nozzleX-.568,y,z],X,.06,.046,gunmetal,8)
 }
+
+// Colour the two *test volumes* independently. The large facility mains
+// and takeoffs upstream of the isolation valves retain their steel finish.
+function testHighlights(repair){
+ const palette=[new T.Color(0x087be4),new T.Color(0x00ae95)]
+ const idle=new T.Color(0x9eb1bd),tracks=new Map()
+ function bind(o,primary=false,vessel=false){
+  const m=o.material
+  if(tracks.has(m))return
+  const active=palette[+primary].clone()
+  if(vessel)active.lerp(m.color,.56)
+  tracks.set(m,{primary,active,base:vessel?m.color.clone().lerp(idle,.4):idle})
+ }
+ function update(t){
+  // Return the active circuit to grey before the other one takes colour.
+  // In the static repair view, keep the isolated secondary side selected.
+  const phase=repair?9:t%13,first=phase<6.5
+  const blend=smooth(Math.min(Math.abs(phase-6.5),phase+.06,13-phase)/.38)
+  for(const [m,{primary,active,base}] of tracks){
+   const weight=primary===first?blend:0
+   m.color.lerpColors(base,active,weight)
+   m.emissive.copy(active).multiplyScalar(.12*weight)
+  }
+ }
+ return {bind,update}
+}
 export function connections(s){
  const group=new T.Group(),moving=[],labels=[]
  const primary=s.step===12&&s.primary
  const uPaths=overhead(group,s,moving,labels,primary)
+ const highlights=primary&&s.both?testHighlights(s.phase==='repair'):null
+ if(highlights){
+  group.traverse(o=>{
+   if(o.isMesh&&[cold,warm].includes(o.material.color.getHex()))highlights.bind(o)
+  })
+  moving.push(highlights.update)
+ }
  const primaryPort=[-6.935,2.9,3.37]
  const joint=primary?({
   weld:[-6.311,2.674,3.462],gasket:[-6.311,2.033,2.974],clamp:[-6.311,4.143,3.51]
@@ -270,12 +303,16 @@ export function connections(s){
   weld:[rx,3.448,-1.94],gasket:[sx,roofY,-1.998],clamp:[sx,unionY,-1.998]
  }[s.leak]||[sx,unionY,1.998])
  if(primary){
-  const b=assembly();facility(b);b.finish(group)
+  const b=assembly();facility(b,s.both)
+  const takeoffs=b.finish(group)
+  if(highlights)for(const o of takeoffs.children){
+   if([0x108f85,0x89699f,0x18726a].includes(o.material.color.getHex()))highlights.bind(o,true)
+  }
   labels.push(['Isolation boundary',-7.385,4.595,3.37],['Facility headers',-8.05,3.55,4.49],['Test connection',...primaryPort])
  }else if(s.step===12){
   labels.push(['Supply joint',sx,unionY,1.82],['Return joint',rx,roofY,1.82])
  }
  function update(t){for(const f of moving)f(t)}
  update(0)
- return {group,update,labels,primaryPort,joint,uPaths}
+ return {group,update,labels,primaryPort,joint,uPaths,highlights}
 }

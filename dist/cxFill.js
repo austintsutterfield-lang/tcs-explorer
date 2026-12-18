@@ -1,3 +1,4 @@
+import {hoseArrows} from './cxArrows.js'
 import * as T from './three.js'
 import {RoundedBoxGeometry} from './rounded.js'
 
@@ -151,9 +152,9 @@ export function fillRig(s){
  X(1.492,.72,pz,.061,.062,navy)
  X(1.566,.72,pz,.064,.088,silver,12)
 
- const markerGeometry=new T.CylinderGeometry(.043,.062,.073,12)
- const stream=[intake,out].map(curve=>({curve,marks:[0,1,2].map(()=>mesh(markerGeometry,[0,.18,0],white))}))
- const up=new T.Vector3(0,1,0)
+ const flow=hoseArrows(group,[intake,out].map((curve,i)=>({
+  curve,r:i?.046:.048,count:i?2:3,speed:.4,active:t=>t<5.2
+ })))
  function update(t){
   // Relative level only. One demonstration does not imply a system volume.
   const draw=T.MathUtils.smoothstep(t,0,5.2)
@@ -162,14 +163,7 @@ export function fillRig(s){
   liquid.position.y=.234+level/2
   surface.position.y=.232+level
   indicator.material.color.setHex(t<5.2?0x54f6ce:0x5b6e77)
-  for(const {curve,marks} of stream)marks.forEach((m,i)=>{
-   const u=(t*.4+i/3)%1
-   m.visible=t<5.2&&u>.061&&u<.82
-   if(m.visible){
-    m.position.copy(curve.getPointAt(u))
-    m.quaternion.setFromUnitVectors(up,curve.getTangentAt(u))
-   }
-  })
+  flow(t)
  }
  update(0)
  return {group,update,supply,tote,pump}

@@ -775,3 +775,80 @@ body.training main{visibility:hidden;pointer-events:none}
  #cx .cxCompact svg{display:none}
  #cx .cxCompact{max-width:31%}
 }
+
+/* Keep the explanation, current action and checks visually distinct. */
+#cx .cxAside{background:#fff}
+#cx .cxRail span{font-size:12px;font-weight:750;letter-spacing:.095em;color:#146e69;white-space:normal}
+#cx .cxRail button{border-radius:24px;padding:6px 12px;min-height:32px;font-size:13px;gap:7px;color:#355264;background:#f2f6f8}
+#cx .cxRail button svg{width:16px;height:16px}
+#cx .cxRead{padding-top:clamp(12px,2.25vh,27px)}
+#cx h1{font-size:clamp(29px,2.36vw,40px);letter-spacing:-.04em;line-height:1.12;margin-bottom:14px}
+#cx .cxIntro{font-size:clamp(15.5px,1.12vw,18px);color:#375164;line-height:1.55;text-wrap:pretty}
+#cx .cxNote{display:flex;align-items:flex-start;gap:13px;padding:19px 19px 19px 16px;border-radius:16px;border:0;background:linear-gradient(110deg,#e7f5f2,#f3f9f7);margin:22px 0 18px;color:#006e66}
+#cx .cxMedallion{display:grid;place-items:center;flex:none;width:33px;height:33px;border-radius:50%;background:#fff;color:inherit;box-shadow:0 2px 4px #1c665912}
+#cx .cxMedallion svg{width:19px;height:19px;stroke-width:1.9}
+#cx .cxNote h3{margin:3px 0 5px;color:inherit;font-weight:750;font-size:16px;line-height:1.4}
+#cx .cxNote p{font-size:clamp(14.5px,1.045vw,16.5px);line-height:1.52;color:#294c54;text-wrap:pretty}
+#cx .cxNote.warn{color:#954510;background:linear-gradient(110deg,#fff2e3,#fffbf6)}
+#cx .cxNote.warn p{color:#683d23}
+#cx .cxNow{display:flex;align-items:center;gap:10px;padding:3px 0;margin:2px 0 13px;min-height:32px;color:#05746e}
+#cx .cxNow.secondary{color:#27679d}
+#cx .cxNow svg{width:20px;height:20px;flex:none;stroke-width:2}
+#cx .cxNow .cxCue{background:none;color:inherit;line-height:1.34;font-size:14.5px;padding:0;margin:0;text-wrap:pretty}
+#cx .cxRead details{border-top:1px solid #e3ebef;padding:0;margin:18px 0 2px}
+#cx .cxRead summary{font-size:14.5px;justify-content:flex-start;gap:10px;color:#243f53;padding:14px 0}
+#cx .cxRead summary svg{width:18px;height:18px;color:#4f6f7c}
+#cx .cxRead summary svg:last-child{margin-left:auto;transition:transform .2s}
+#cx .cxRead details[open] summary svg:first-child{transform:none}
+#cx .cxLink{gap:9px}
+#cx .cxFlowKey{justify-content:flex-start;gap:clamp(12px,1.5vw,23px);margin:12px 0 16px;transition:opacity .32s}
+#cx .cxFlowKey[data-part="1"] span:first-child:before,#cx .cxFlowKey[data-part="2"] span:last-child:before{background:#209fc6}
+#cx .cxFlowKey[data-part="1"] span:last-child:before{background:#98551c;clip-path:polygon(0 40%,30% 12%,55% 50%,73% 15%,100% 55%,77% 90%,51% 64%,22% 94%)}
+#cx .cxFlowKey[data-part="2"] span:first-child:before{background:#d16a41}
+#cx .cxFlowKey[data-part="2"] span:nth-child(2):before{background:repeating-linear-gradient(90deg,#a07138 0 2px,#ffedbe 2px 4px);clip-path:none}
+#cx .cxFlowKey span{font-size:13.5px;color:#466174}
+#cx .cxFlowKey span:before{width:16px;height:10px;border-radius:0;clip-path:polygon(0 28%,60% 28%,60% 0,100% 50%,60% 100%,60% 72%,0 72%)}
+#cx .valveKey span:before{width:9px;height:9px;clip-path:none;border-radius:50%}
+#cx .cxGauges>div{position:relative;transition:background .34s,box-shadow .34s;background:#f6f8fa;box-shadow:inset 0 0 0 1px #e9eff2}
+#cx .cxGauges>div.highlight{background:#ecf9f5;box-shadow:inset 0 0 0 1.7px var(--dial)}
+#cx #cx-secondary{background:#f6f8fa}
+#cx #cx-secondary.highlight{background:#eef6ff}
+#cx .cxGauges>div.highlight:after{content:"";position:absolute;top:18px;right:15px;width:7px;height:7px;border-radius:50%;background:var(--dial)}
+#cx .cxTour [data-cx=tags],#cx .cxTour .cxTools i:last-of-type{display:none}
+#cx .cxTour .cxLegend{isolation:isolate;border-radius:22px;left:50%;right:auto;transform:translateX(-50%);gap:3px;background:#e3ebf0;box-shadow:inset 0 1px 3px #14304309;max-width:98%;padding:3px}
+#cx .cxTour .cxLegend button{flex:none;padding:6px 14px;font-size:13px;background:transparent;border:0;color:#476375;box-shadow:none;line-height:1.3;min-height:31px;transition:color .26s,background .26s}
+#cx .cxTour .cxLegend button[aria-pressed=true]{background:white;color:#026c62;box-shadow:0 1px 5px #254c671f}
+#cx .cxTour .cxLegend button:hover{color:#03564c}
+@media(max-height:780px),(max-width:1080px){
+ #cx .cxRead{padding-top:11px}
+ #cx .cxNote{gap:10px;margin:15px 0 13px;padding:13px 14px 14px}
+ #cx h1{font-size:29px;margin-bottom:10px}
+ #cx .cxIntro{font-size:15px}
+ #cx .cxNote p{font-size:14px}
+ #cx .cxRail span{font-size:11px}
+ #cx .cxMedallion{width:29px;height:29px}
+ #cx .cxNote h3{font-size:15px;margin:2px 0 4px}
+ #cx .cxNow{margin-bottom:9px}
+ #cx .cxRead details{margin-top:12px}
+ #cx .cxTour .cxLegend button{font-size:12px;min-height:28px;padding:5px 10px}
+}
+@media(max-width:760px),(max-height:500px){
+ #cx .cxRail button{min-height:28px;font-size:12px;padding:5px 9px}
+ #cx .cxRead{padding-top:6px}
+ #cx h1{font-size:25px;margin-bottom:8px}
+ #cx .cxIntro{font-size:14.5px;line-height:1.43}
+ #cx .cxNote{margin:12px 0 9px;padding:11px 13px 12px 10px;gap:9px}
+ #cx .cxMedallion{width:25px;height:25px}
+ #cx .cxMedallion svg{width:16px;height:16px}
+ #cx .cxNote h3{margin:1px 0 3px;font-size:14px}
+ #cx .cxNote p{font-size:14px;line-height:1.42}
+ #cx .cxNow{gap:8px;min-height:26px;margin-bottom:9px}
+ #cx .cxNow .cxCue{font-size:13px}
+ #cx .cxFlowKey span{font-size:12px}
+ #cx .cxTour .cxLegend button{min-height:25px;font-size:11.5px;padding:5px 10px}
+}
+@media(max-width:360px),(max-height:500px){
+ #cx .cxTour .cxLegend button{font-size:11px;padding:5px 8px}
+ #cx .cxGauges>div{padding:10px 9px}
+ #cx .cxGauges>div.highlight:after{right:9px;top:15px}
+}

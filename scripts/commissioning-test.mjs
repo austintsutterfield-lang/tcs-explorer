@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {stages} from '../dist/cxGuide.js'
-import {Group,Vector3,CatmullRomCurve3} from '../dist/three.js'
+import {flushFrame,flushCue,tourSeconds,shotTimes} from '../dist/cxFlushTour.js'
+import {headerDebris,filterDebris} from '../dist/cxDebris.js'
+import {Group,Vector3,CatmullRomCurve3,Mesh,BoxGeometry,MeshPhongMaterial} from '../dist/three.js'
 import {dryDetail} from '../dist/cxDryDetail.js'
 import {dryingKit} from '../dist/cxDrying.js'
 import {loadbanks} from '../dist/cxLoadbanks.js'
@@ -173,3 +175,42 @@ assert.notDeepEqual(arrows.instanceMatrix.array,initial)
 banks.update(12)
 assert.deepEqual(arrows.instanceMatrix.array,initial)
 console.log('Commissioning sequence, drying, interfaces, EVs, hoses, flow, pressure traces and both load banks passed.')
+
+// The flush tour always returns through the pod before changing details.
+assert.match(stages[3].why,/both CDUs are bypassed/i)
+assert.match(stages[3].why,/skid filter/i)
+assert.match(stages[10].body,/DV-02.*AS-01/)
+assert.match(stages[13].body,/CDU A/)
+assert.deepEqual([0,4,7,12,13.5,15,19,23,24].map(t=>flushFrame(t).part),[0,0,1,0,0,0,2,0,0])
+assert.deepEqual(flushFrame(0),flushFrame(tourSeconds))
+for(const [i,t] of shotTimes.entries())assert.equal(flushFrame(t).part,i)
+assert.match(flushCue(17),/skid filter/i)
+for(let i=0;i<=tourSeconds*30;i++){
+ const f=flushFrame(i/30)
+ assert(f.zoom>=.84&&f.zoom<=5.26)
+ assert(f.weight>=0&&f.weight<=1)
+ if(f.part)assert(f.local>=0&&f.local<=6)
+}
+const header=headerDebris({}),skid=filterDebris({})
+const solids=m=>m.group.children.filter(o=>o.visible&&['IcosahedronGeometry','DodecahedronGeometry'].includes(o.geometry?.type))
+assert(solids(header).length>30)
+header.update(5.9)
+assert.equal(solids(header).length,0)
+const initialChips=solids(skid).length
+skid.update(5.9)
+assert(solids(skid).length>initialChips+25)
+assert(solids(skid).every(c=>c.position.x>0),'Chips stay on the inlet side of the skid filter')
+skid.update(0)
+assert.equal(solids(skid).length,initialChips)
+const both=connections({step:12,primary:true,both:true})
+const probes=[0,1].map(i=>new Mesh(new BoxGeometry(),new MeshPhongMaterial()))
+probes.forEach((o,i)=>both.highlights.bind(o,i===0))
+for(const t of [2,8,15,22]){
+ both.update(t)
+ const active=t%13<6.5?0:1
+ assert.equal(probes[1-active].material.emissive.getHex(),0)
+ assert.notEqual(probes[active].material.emissive.getHex(),0)
+}
+assert.equal(typeof arrows.orientFlow,'function')
+assert.equal(arrows.geometry.type,'BufferGeometry')
+console.log('Flush camera loop, debris capture, directional arrows and alternating hydro boundaries passed.')

@@ -2,7 +2,8 @@ import * as T from './three.js'
 import {hydro} from './cxHydro.js'
 import {pod} from './cxPod.js'
 import {dryDetail} from './cxDryDetail.js'
-import {debris} from './cxDebris.js'
+import {flushTour,flushFrame,tourSeconds,shots,shotTimes} from './cxFlushTour.js'
+import {orientFlow} from './cxArrows.js'
 import {sampleScene,startup} from './cxTech.js'
 import {glycol} from './cxGlycol.js'
 import {surface} from './cxSurface.js'
@@ -25,7 +26,7 @@ export function makeView(host,onTick){
   if(!context)throw new Error('Software renderer')
   renderer=new T.WebGLRenderer({canvas,context,antialias:true,alpha:true})
  }catch{renderer=software(canvas);gpu=false}
- let model,az,el,width,height,zoom=1,t=0,previous=0,needs=true,running=!reduced,active=true,dirty=true
+ let tour=null,blend=null,dual=false,model,az,el,width,height,zoom=1,t=0,previous=0,needs=true,running=!reduced,active=true,dirty=true
  let labels=[],showLabels=false,fadeLoop=false,entry=0,drag=new Map(),fitBox=new T.Box3(),lastRender=0
  function resize(){
   width=host.clientWidth;height=host.clientHeight
@@ -71,6 +72,7 @@ export function makeView(host,onTick){
  function select(i){
   entry=0
   selected=i===selected?-1:i
+  if(dual&&!running&&!still&&selected!==-1)t=selected<2?4:9.5
   const end=selected<0?null:V(...labels[selected].pos)
   tween={start:performance.now(),from:centerAt||end,to:end||centerAt,fromZ:zoom,toZ:end?closeUp:1,fromW:weight,toW:end?1:0}
   needs=true
@@ -104,11 +106,63 @@ export function makeView(host,onTick){
    tag.style.left=X+'px';tag.style.top=Y+'px'
   }
  }
+ // Capture the final rendered frame at a cutaway transition. A small
+ // dissolve joins the two real 3D cameras without a blank frame. The
+ // live model stays fully interactive on either side of the transition.
+ function clearBlend(){
+  if(blend)blend.remove()
+  blend=null
+ }
+ function crossfade(){
+  if(reduced||!running)return
+  clearBlend()
+  renderer.render(scene,cam)
+  const layer=document.createElement('canvas')
+  layer.width=canvas.width;layer.height=canvas.height
+  layer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+  layer.getContext('2d').drawImage(canvas,0,0)
+  canvas.after(layer);blend=layer
+  const anim=layer.animate([{opacity:1},{opacity:0}],{duration:390,easing:'ease-in-out',fill:'forwards'})
+  anim.onfinish=()=>{layer.remove();if(blend===layer)blend=null}
+ }
+ function showShot(part,animate){
+  if(animate)crossfade()
+  else clearBlend()
+  scene.remove(model.group)
+  tour.part=part;tour.manual=false
+  model=tour.models[part];scene.add(model.group)
+  reset()
+  for(const [i,b] of Array.from(legend.children).entries())b.setAttribute('aria-pressed',i===part)
+ }
+ function follow(){
+  const f=flushFrame(t)
+  if(tour.part!==f.part)showShot(f.part,true)
+  if(!tour.manual&&!entry){
+   if(zoom!==f.zoom||weight!==f.weight)needs=true
+   zoom=f.zoom;weight=f.weight
+   centerAt=f.target&&weight?V(...f.target):null
+  }
+  model.update(f.local)
+ }
+ function tourKeys(){
+  tags.hidden=true
+  for(const [i,label] of shots.entries()){
+   const key=document.createElement('button')
+   key.type='button';key.textContent=label
+   key.setAttribute('aria-pressed',i===0)
+   key.onclick=()=>{
+    entry=0;t=!running&&i===2?20.5:shotTimes[i]
+    showShot(i,false);previous=0;dirty=true
+   }
+   legend.append(key)
+  }
+ }
  function dispose(){
   if(!model)return
   scene.remove(model.group)
   const used=new Set()
-  model.group.traverse(o=>{
+  clearBlend()
+  for(const part of tour?.models||[model])part.group.traverse(o=>{
    if(o.isInstancedMesh)o.dispose()
    if(o.geometry&&!o.userData.shared)used.add(o.geometry)
    for(const m of [o.material].flat())if(m){used.add(m);if(m.map&&!o.userData.shared)used.add(m.map)}
@@ -118,25 +172,30 @@ export function makeView(host,onTick){
  function load(s,keep=false){
   dispose()
   const step=s.step
+  dual=step===12&&!s.impact
   still=!s.impact&&(s.compare||step===10&&s.tie!=='animate'||s.phase==='repair')
   // Recirculation and downstream animations already repeat continuously.
   // Fade finite demonstrations at the seam rather than reversing the work.
   const lengths={1:13,2:13,5:8,6:14,9:6.6,10:8.2,11:9,12:13,13:12,14:12,15:12}
-  loopDuration=s.impact||still?0:s.debris?9:s.lineup?6.8:lengths[step]||0
-  fadeLoop=loopDuration>0&&step!==14&&!reduced
+  tour=s.step===4&&!s.impact?flushTour(s):null
+  host.parentElement.classList.toggle('cxTour',!!tour)
+  loopDuration=s.impact||still?0:tour?tourSeconds:s.lineup?6.8:lengths[step]||0
+  fadeLoop=loopDuration>0&&!tour&&step!==14&&step!==12&&!reduced
   canvas.style.opacity='1'
   host.parentElement.classList.toggle('cxStill',still)
   direct=!s.impact&&s.compare&&!s.whole
-  const fullPod=!s.impact&&!s.debris&&![1,7,9,10,12,13].includes(step)&&(![5,15].includes(step)||s.whole)
+  const fullPod=!s.impact&&!tour&&![1,7,9,10,12,13].includes(step)&&(![5,15].includes(step)||s.whole)
   closeUp=s.lineup?3.5:step===14?2.25:step===13?1.85:fullPod?3.1:step===9?1.78:2.1
-  model=s.impact?impact(s):s.debris?debris(s):step===13?startup(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
+  model=s.impact?impact(s):tour?tour.models[0]:step===13?startup(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
     step===15&&!s.whole?dryDetail(s):step===6&&s.compare?surface({...s,step:7}):step===5&&!s.whole?surface(s):pod(s)
   scene.add(model.group)
   tags.replaceChildren();legend.replaceChildren()
   tags.hidden=!showLabels&&!direct;legend.hidden=direct
   legend.classList.toggle('numbered',showLabels)
   host.parentElement.classList.toggle('cxCompare',direct)
-  labels=model.labels.map(([title,...pos],i)=>{
+  legend.setAttribute('aria-label',tour?'Follow the flush path':'Zoom to a component')
+  if(tour)tourKeys()
+  labels=tour?[]:model.labels.map(([title,...pos],i)=>{
     const tag=document.createElement(direct?'span':'button')
     tag.className=direct?'cxSideLabel':'cxPin'
     tags.append(tag)
@@ -153,8 +212,8 @@ export function makeView(host,onTick){
     const offset=title==='Fill pump'?[0,-2]:step===9&&i===2?[1,1]:title==='CDU bypass'?[1,-1]:[0,-1]
     return {pos,tag,key,offset}
   })
-  if(!keep||az===undefined||selected>=0||tween)reset()
-  const end=step===15?4.8:s.debris?7:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
+  if(tour||!keep||az===undefined||selected>=0||tween)reset()
+  const end=tour?0:dual&&!s.fault?4:step===15?4.8:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
   t=running?0:end;model.update(t);resize()
   entry=!reduced&&!keep&&running?performance.now():0
   if(entry)host.animate([{opacity:.15},{opacity:1}],{duration:360,easing:'ease-out'})
@@ -186,16 +245,19 @@ export function makeView(host,onTick){
    const opacity=clamp(Math.min(t,loopDuration-t)/.24,0,1)
    canvas.style.opacity=String(running?opacity*opacity*(3-2*opacity):1)
   }
-  model.update(t)
+  if(tour)follow()
+  else model.update(t)
   if(needs)frame()
+  orientFlow(scene,cam,height)
   renderer.render(scene,cam)
   dirty=false;onTick(t)
  }
  requestAnimationFrame(tick)
- function magnify(f){entry=0;zoom=clamp(zoom*f,.55,3.2);needs=true}
+ function magnify(f){if(tour)tour.manual=true;entry=0;zoom=clamp(zoom*f,.55,3.2);needs=true}
  host.onwheel=e=>{e.preventDefault();magnify(Math.exp(-clamp(e.deltaY,-250,250)*.0016))}
  host.onpointerdown=e=>{
   if(e.target.closest("button"))return
+  if(tour)tour.manual=true
   entry=0;host.setPointerCapture(e.pointerId)
   drag.set(e.pointerId,[e.clientX,e.clientY]);host.classList.add('moving')
  }
@@ -209,11 +271,11 @@ export function makeView(host,onTick){
  }
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>{drag.delete(e.pointerId);if(!drag.size)host.classList.remove('moving')}
  document.fonts.ready.then(()=>needs=true)
- return {load,resize,magnify,reset(){entry=0;reset()},
+ return {load,resize,magnify,reset(){entry=0;if(tour){t=0;showShot(0,false)}else reset()},
    setActive(v){active=v;previous=0;if(active)resize()},
    get running(){return running},toggle(){if(still)return running;running=!running;entry=0;dirty=true;previous=0;return running},
    labels(){
-    if(direct)return showLabels
+    if(direct||tour)return showLabels
     tags.hidden=showLabels;showLabels=!showLabels;legend.classList.toggle('numbered',showLabels)
     if(selected>=0)reset()
     needs=true;return showLabels

@@ -1,3 +1,4 @@
+import {flowArrows} from './cxArrows.js'
 import * as T from './three.js'
 import {build,supply,hot} from './model.js'
 import {connections} from './cxConnections.js'
@@ -30,11 +31,11 @@ function orig(){
 export function pod(s){
  const group=new T.Group(),step=s.step,labels=[],ticks=[],paths=[]
  const drying=step===15,dual=step===12,loaded=step===14,early=step<=9||drying,flush=[4,5,6,8].includes(step)
- const focus=step===10||step===12
+ const focus=step===10
  const setup=s.lineup==='open',restore=s.lineup==='restore'
  const filling=step===11&&!s.lineup, hydro=(step===2||step===12)&&!s.lineup
  const active=s.branch?branchName(s.branch):''
- let view=dual?[.31,.325,1]:focus?[-.51,.30,1]:step===11||step===6?[-.18,.56,-1]:[-.55,.54,-1],focusBox=null
+ let view=dual?[.435,.448,1]:focus?[-.51,.30,1]:step===11||step===6?[-.18,.56,-1]:[-.55,.54,-1],focusBox=null
  if(step===2&&hydro)view=[.43,.53,1]
  if(drying){view=[-.37,.49,-1];focusBox=[[-7.48,0,-6.04],[6.02,6.36,3.86]]}
  if(s.lineup)view=[-.32,.30,-1]
@@ -61,9 +62,10 @@ export function pod(s){
   for(let j=1;j<pts.length;j++)distances.push(distances[j-1]+pts[j].distanceTo(pts[j-1]))
   const L=distances.at(-1)
   if(L<.16)return
-  const count=Math.max(1,Math.round(L/(r>.10?.94:.68)))
-  // Align whole-pod flow with the repeating twelve-second load cycle.
-  if(loaded)rate=Math.max(1,Math.round(12*rate*count/L))*L/(12*count)
+  const count=Math.max(1,Math.round(L/(r>.10?1.23:.99)))
+  // The arrows advance a whole number of spacings in each tour or load cycle.
+  const duration=loaded?12:step===4?24:0
+  if(duration)rate=Math.max(1,Math.round(duration*rate*count/L))*L/(duration*count)
   paths.push({pts,r,rate,mode,distances,L,count})
  }
  function line(points,r,c,rate=0,mode='loop'){
@@ -111,6 +113,13 @@ export function pod(s){
   o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale)
   o.userData.shared=true
   group.add(o)
+  if(dual&&!o.material.map){
+   const c=src.material.color.getHex()
+   if(id.startsWith('facility')&&(c===0x168e86||c===0x8c649a))joint.highlights.bind(o,true)
+   else if(route||c===hot||c===supply||(id==='drain'&&c===0x9d753d))joint.highlights.bind(o)
+   else if((id==='buffer'&&c===0xbbc9cf)||(id==='air'&&c===0x507787))joint.highlights.bind(o,false,true)
+   else if(id==='exp'&&c===0x346889)o.material.color.setHex(0x788b99)
+  }
   const rack=/^(branch|ev|shut|rshut)[AB]/.test(id)
   const closed=!!active&&rack&&id.slice(-2)!==active
   if(closed){
@@ -206,6 +215,7 @@ export function pod(s){
    }
    for(const [u,h,dz] of [[.367,1.81,.088],[.31,2.16,.04],[.266,2.47,0],[.266,2.675,0]])p.push([x+u,h,z+d*dz])
    const hose=line(p,.058,open?teal:0x9badb6,open?Math.sqrt(s.flow.rates[i]/155):0)
+   if(dual)joint.highlights.bind(hose)
    if(open)fluid(hose,.48)
    if(s.lineup){
     hose.material=hose.material.clone()
@@ -328,7 +338,7 @@ export function pod(s){
   function crew(primary){
    const circuit=primary?s.facility:s
    const cart=hydroTech(circuit)
-   const pos=primary?[-8.44,0,4.99]:[-.27,0,3.25]
+   const pos=primary?[-8.44,0,4.99]:[dual?.39:-.27,0,3.25]
    cart.group.position.set(...pos);group.add(cart.group)
    ticks.push(t=>cart.update(circuit.phase==='repair'?0:t))
    const at=([x,y,z])=>[x+pos[0],y,z+pos[2]]
@@ -336,8 +346,15 @@ export function pod(s){
    if(!primary)collar(b,[0,1,0],.063,.089,steel,12)
    const route=primary?
     [a,[-7.31,.90,4.99],[-7.09,1.06,4.93],[-7.05,1.42,4.71],[-7.29,2.04,4.12],[-7.38,2.55,3.54],[-7.31,2.82,3.40],[-7.16,2.90,3.37],b]:
-    [a,[.816,.90,3.25],[1.036,.784,3.18],[1.118,.54,3.055],[1.03,.255,2.906],[.74,.086,2.68],[.08,.061,2.357],[-1.08,.057,2.14],[-2.12,.061,1.93],[-2.56,.066,1.769],[-2.75,.060,1.615],[-2.81,.062,1.473],b]
-   line(route,.039,ink)
+    [a,at([1.086,.9,0]),at([1.306,.784,-.07]),at([1.388,.54,-.195]),at([1.30,.255,-.344]),at([1.01,.086,-.57]),at([.35,.061,-.893]),[-1.08,.057,2.14],[-2.12,.061,1.93],[-2.56,.066,1.769],[-2.75,.060,1.615],[-2.81,.062,1.473],b]
+   const hose=line(route,dual?.047:.039,ink)
+   if(dual){
+    hose.material=hose.material.clone()
+    joint.highlights.bind(hose,primary)
+    for(const o of cart.group.children){
+     if(o.material?.color.getHex()===supply)joint.highlights.bind(o,primary)
+    }
+   }
    return at(cart.gauge)
   }
   const secondary=crew(false)
@@ -363,16 +380,16 @@ export function pod(s){
  if(step===10)labels.push(...joint.labels)
  if(focus){
   // Keep the connecting pipework in context while framing the CDU bay.
-  focusBox=dual?[[-9.4,0,-2.8],[1.25,5.98,5.45]]:[[-6.89,0,-3.1],[-4.1,5.82,3.2]]
+  focusBox=[[-6.89,0,-3.1],[-4.1,5.82,3.2]]
  }
  if(restore){
   view=[-.32,.235,-1]
   focusBox=[[.03,.95,-2.7],[6.32,6.06,2.65]]
  }
- // Compact instanced directional collars. Their direction comes from the
+ // Instanced directional arrows. Their direction comes from the
  // oriented source path, including the return hose and both manifolds.
  if(paths.length){
-  const arrows=new T.InstancedMesh(new T.CylinderGeometry(.86,1.26,1,12),new T.MeshBasicMaterial({color:0xf9ffff}),paths.reduce((n,p)=>n+p.count,0))
+  const arrows=flowArrows(paths.reduce((n,p)=>n+p.count,0))
   arrows.frustumCulled=false;arrows.userData.ignoreFit=true;group.add(arrows)
   const cursor=new T.Object3D(),delta=V()
   ticks.push(t=>{

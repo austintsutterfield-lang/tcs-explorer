@@ -295,131 +295,163 @@ export function hydroTech(s){
 }
 
 export function sampleScene(s){
-  const ctx=studio(),{group,sub,box,drum,rod,axle,oval,tube,sign,add}=ctx
-  const pose=technician(ctx,[-.523,0,1.202])
+  const ctx=studio(),{group,sub,box,drum,rod,axle,oval,tube,sign,add,loft}=ctx
+  const {group:pod,parts}=build({commissioning:true})
+  // Reuse the actual AS-01 separator, DV-02 outlet, header and vent. The
+  // basket's local forward (+X) faces toward the separator from its right.
+  const drain=parts['drain-a'],[x,y]=drain.spot,z=drain.spot[2]+.12
+  const deck=y-1.65,tip=y-.20-deck,base=[-.475,0,-.051]
+  const pivot=V(...drain.pin)
+  const lever=sub(group,...pivot.toArray())
+  for(const m of [...pod.children]){
+    const {id,layer}=m.userData
+    if(!['air','vent-a','drain-a','return'].includes(id))continue
+    if(layer==='drainHandle'){
+      m.position.sub(pivot)
+      lever.add(m)
+    }else group.add(m)
+  }
+  const work=sub(group,x,deck,z)
+  work.rotation.y=pi
+  const pose=technician({...ctx,group:work},base)
   const held=s.lab==='hold'||s.lab==='pass'||s.fault,id=s.sampleID||'PG25-009'
-  // A close-up of branch A1. The technician stands on a grated work platform.
-  // Its working surface is our local zero, 2 m above the pod floor.
-  box(group,-.477,-.053,1.31,1.37,.105,.82,graphite,.02)
-  box(group,-.477,-.018,1.31,1.38,.026,.83,orange)
-  for(let i=0;i<25;i++)box(group,-1.138+.054*i,.001,1.31,.027,.008,.79,silver)
-  for(const x of [-1.04,.005]){
-    for(const z of [1.03,1.59]){
-      box(group,x,-.485,z,.062,.784,.066,steel,.006)
-      box(group,x,-.87,z,.126,.04,.126,graphite,.006)
+
+  // Guarded lift basket with toe boards, tread plate and a structural
+  // anchorage on the lift carriage, independent of handrails and pipe.
+  const rail=0xf8a11b,harness=0xd84319
+  box(work,-.39,-.082,-.075,1.54,.137,.93,graphite,.026)
+  box(work,-.39,-.031,-.075,1.55,.035,.94,rail,.008)
+  for(let i=0;i<30;i++)box(work,-1.128+.051*i,-.006,-.075,.029,.013,.89,silver)
+  for(const u of [-1.13,.35]){
+    for(const v of [-.515,.365]){
+      drum(work,u,.519,v,.02,1.09,rail)
+      drum(work,u,.045,v,.033,.1,graphite)
+      oval(work,u,1.064,v,.02,.02,.02,rail)
     }
-    box(group,x,-.68,1.31,.046,.042,.58,graphite)
+    for(const h of [.53,1.064])axle(work,u,h,-.075,.02,.88,rail)
+    box(work,u,.063,-.075,.035,.135,.865,navy,.005)
   }
-  for(const z of [1.03,1.59])rod(group,[-1.04,-.68,z],[.005,-.1,z],.017,silver)
-  // Guardrails on the open sides of the grated platform.
-  for(const x of [-1.125,.173]){
-    for(const z of [.941,1.666]){
-      drum(group,x,.509,z,.016,1.053,orange)
-      drum(group,x,.033,z,.028,.08,graphite)
-      oval(group,x,1.035,z,.017,.017,.017,orange)
-    }
-    for(const y of [.505,1.035])axle(group,x,y,1.30,.016,.733,orange)
-    box(group,x,.048,1.30,.023,.108,.762,graphite,.004)
+  for(const v of [-.515,.365]){
+    for(const h of [.53,1.064])rod(work,[-1.13,h,v],[.35,h,v],.02,rail)
+    box(work,-.39,.063,v,1.48,.135,.035,navy,.004)
   }
-  for(const z of [.941,1.666]){
-    for(const y of [.505,1.035])rod(group,[-1.125,y,z],[.173,y,z],.016,orange)
-    box(group,-.476,.048,z,1.296,.108,.023,graphite,.004)
+  for(const u of [-.967,.145])box(work,u,-.133,-.075,.108,.121,.876,dark,.01)
+  box(work,-.48,-.233,-.075,1.18,.14,.45,rail,.016)
+  axle(work,-.51,-.289,-.075,.168,.29,navy)
+  axle(work,-.51,-.289,-.245,.106,.067,silver,8)
+  const boom=box(work,-1.436,-.879,-.075,2.236,.235,.244,rail,.018)
+  boom.rotation.z=.57
+  box(work,-1.088,.388,-.071,.084,.874,.128,navy,.012)
+  box(work,-1.049,.749,-.071,.064,.173,.123,steel,.009)
+  for(const yy of [.69,.809])axle(work,-1.038,yy,-.14,.016,.017,dark,6)
+  const loop=(p,u,h,v,r,thick,c)=>{
+    const ring=add(p,new T.TorusGeometry(r,thick,8,28),c,u,h,v)
+    ring.scale.y=1.28
+    return ring
   }
-  for(const px of [-.532,0]){
-    const trimColor=px===0?hot:blue
-    drum(group,px,1.393,0,.064,1.45,trimColor)
-    tube(group,[[px,2.115,0],[px,2.234,-.024],[px,2.319,-.111],[px,2.339,-.231],[px,2.339,-.515]],.064,trimColor)
-    axle(group,px,2.339,-.435,.078,.058,steel)
-    for(const y of [.695,1.39,1.78,2.032]){
-      drum(group,px,y,0,.087,.064,silver)
-      drum(group,px,y,0,.089,.018,trimColor)
-    }
-    // Ferrule, coupling and strain relief above the temporary jumper.
-    drum(group,px,.637,0,.082,.09,graphite,12)
-    drum(group,px,.567,0,.075,.117,steel)
-    for(const h of [.519,.568,.615])drum(group,px,h,0,.078,.012,silver)
-    drum(group,px,.46,0,.067,.101,rubber)
-    for(const h of [.426,.45,.474])drum(group,px,h,0,.069,.009,trim)
-    drum(group,px,1.585,0,.105,.22,silver)
-    drum(group,px,1.585,0,.111,.076,trim)
-    for(const dy of [-.092,.092])drum(group,px,1.585+dy,0,.107,.017,trimColor)
-    axle(group,px,1.585,.135,.046,.135,graphite)
-    box(group,px,1.585,.215,.255,.216,.15,navy,.018)
-    box(group,px,1.585,.294,.221,.178,.022,trimColor,.009)
-    axle(group,px,1.585,.312,.071,.019,dark)
-    box(group,px,1.585,.324,.031,.111,.014,teal)
+  loop(work,-1.004,.748,-.071,.038,.012,graphite)
+
+  // Paired shoulder webbing, waist belt, leg loops and dorsal D-ring.
+  const belt=sub(work,...base),vestRig=sub(belt,0,.965,0)
+  vestRig.rotation.z=-.066
+  loft(belt,[[.921,.15,.222],[.987,.15,.222]],dark)
+  for(const i of [-1,1]){
+    const band=sub(belt,i*.075,0,i*.133)
+    band.rotation.y=-i*.105
+    loft(band,[[.812,.134,.114,-i*.066],[.866,.135,.115,-i*.071]],harness)
+    box(band,-i*.068,.843,i*.112,.082,.064,.019,steel,.006)
+    box(band,-i*.068,.843,i*.121,.055,.038,.007,dark)
+    const strap=[[.11,.026,i*.164],[.126,.176,i*.119],[.126,.408,i*.116],
+      [.09,.521,i*.108],[.003,.553,i*.107],[-.098,.514,i*.107],[-.151,.41,i*.049],
+      [-.154,.343,i*.035],[-.143,.208,i*.106],[-.116,.037,i*.156]]
+    tube(vestRig,strap,.026,harness)
+    box(vestRig,.146,.28,i*.115,.019,.07,.063,graphite,.005)
+    box(vestRig,.158,.28,i*.115,.007,.037,.045,steel)
+    tube(belt,[[-.105,1.012,i*.146],[-.079,.945,i*.205],[-.062,.854,i*.222]],.023,harness)
   }
-  const loop=[[-.532,.46,0],[-.532,.393,0],[-.565,.163,.016],[-.62,-.132,.037],
-    [-.65,-.408,.06],[-.605,-.619,.079],[-.47,-.784,.09],[-.266,-.855,.093],
-    [-.062,-.784,.09],[.073,-.619,.079],[.118,-.408,.06],[.088,-.132,.037],
-    [.033,.163,.016],[0,.393,0],[0,.46,0]]
-  const hose=new T.CatmullRomCurve3(loop.map(p=>V(...p)))
-  add(group,new T.TubeGeometry(hose,96,.058,16),0x008d86)
-  box(group,-.532,1.933,.077,.262,.115,.032,navy,.008)
-  sign(group,-.532,1.933,.094,.246,.103,'A1')
-  drum(group,0,1.004,0,.099,.381,graphite)
-  drum(group,0,.875,0,.113,.134,steel)
-  drum(group,0,1.1,0,.116,.113,gold)
-  axle(group,0,1.1,.152,.052,.148,trim)
-  box(group,0,1.074,.223,.259,.257,.135,navy,.017)
-  box(group,0,1.08,.309,.248,.238,.069,orange,.02)
-  box(group,0,1.102,.346,.152,.083,.016,trim)
-  // Integral service outlet, distinct from the main shutoff operator.
-  const tip=.087,spout=1.172
-  rod(group,[.073,1.523,0],[.173,1.523,0],.027,gold,.027,6)
-  drum(group,.158,1.523,0,.044,.074,graphite,8)
-  tube(group,[[.158,1.523,0],[.16,1.523,.28],[.152,1.523,.76],[tip,1.523,1.133],[tip,1.51,spout],[tip,1.461,spout]],.019,silver)
-  for(const z of [.062,.369,.801,1.028])axle(group,z<.8?.159:z<1?.145:.101,1.523,z,.033,.041,z===.062?gold:graphite,8)
-  const grip=sub(group,.107,1.572,1.023)
-  drum(group,.107,1.523,1.023,.039,.092,gold,8)
-  drum(grip,0,.014,0,.057,.033,cyan,12)
-  const far=hand(ctx,grip,-.031,.036,0,-1)
-  far.rotation.y=.32
-  const bottle=sub(group)
-  const clear=new T.MeshPhongMaterial({color:0xaad4e5,opacity:.27,transparent:true,side:T.DoubleSide,depthWrite:false})
-  drum(bottle,0,.104,0,.071,.197,clear,40)
-  rod(bottle,[0,.2,0],[0,.234,0],.071,clear,.034,40)
+  box(vestRig,.155,.336,0,.021,.043,.245,dark,.006)
+  box(vestRig,.168,.336,0,.023,.055,.068,steel,.004)
+  box(vestRig,-.158,.406,0,.033,.107,.113,navy,.012)
+  loop(vestRig,-.192,.415,0,.043,.012,steel)
+  // The web lanyard runs from the dorsal D-ring to the basket anchor.
+  const lanyard=[[-.723,1.356,-.058],[-.812,1.272,-.117],[-.876,1.098,-.169],
+    [-.949,.907,-.151],[-.988,.783,-.082]]
+  tube(work,lanyard,.019,harness)
+  tube(work,lanyard.map(([u,h,v])=>[u,h,v-.017]),.007,rail)
+  for(const [u,h,v] of [[-.735,1.345,-.058],[-.979,.792,-.076]]){
+    const hook=loop(work,u,h,v,.034,.009,dark)
+    hook.scale.y=1.81;hook.rotation.z=-.57
+    rod(work,[u-.012,h-.047,v-.005],[u+.036,h+.022,v-.005],.009,steel)
+  }
+  const pack=box(work,-.853,1.166,-.151,.076,.16,.067,dark,.012)
+  pack.rotation.z=-.34
+  box(work,-.853,1.166,-.186,.056,.087,.007,white,.003).rotation.z=-.34
+
+  // The right glove turns the existing lever. The other keeps the bottle
+  // just below the port without touching the outlet or entering the stream.
+  const control=sub(work,0,y+.14-deck,z-pivot.z)
+  const valveHand=hand(ctx,control,-.17,.014,0,1)
+  const bottle=sub(work)
+  const clear=new T.MeshPhongMaterial({color:0x9fcfdf,opacity:.36,transparent:true,side:T.DoubleSide,depthWrite:false})
+  drum(bottle,0,.104,0,.077,.197,clear,40)
+  rod(bottle,[0,.2,0],[0,.234,0],.077,clear,.034,40)
   drum(bottle,0,.243,0,.034,.029,clear,40)
-  for(const h of [.239,.247,.255])drum(bottle,0,h,0,.037,.004,white)
-  drum(bottle,0,.006,0,.07,.009,white,40)
-  const liquid=drum(bottle,0,.06,0,.064,1,0x08a8af,40)
-  const stream=drum(group,tip,1.374,spout,.007,1,0x11b4c3)
-  add(bottle,new T.CylinderGeometry(.072,.072,.066,22,1,true,-.925,1.85),white,0,.143,0)
+  for(const h of [.239,.247,.255])drum(bottle,0,h,0,.037,.005,steel)
+  drum(bottle,0,.006,0,.076,.009,white,40)
+  const liquid=drum(bottle,0,.06,0,.072,1,0x08a8af,40)
+  const stream=drum(work,0,tip,0,.011,1,0x0fb9d0)
   const tag=sub(bottle)
-  tag.rotation.y=.56
-  sign(tag,0,.143,.073,.132,.053,s.fault?'PG25-081':id,'#fff',s.fault?'#ba4e20':'#124359')
-  oval(bottle,-.073,.079,-.009,.046,.059,.046,glove)
+  tag.rotation.y=pi-.29
+  add(tag,new T.CylinderGeometry(.078,.078,.069,22,1,true,-1.2,2.4),white,0,.147,0)
+  sign(tag,0,.147,.079,.146,.054,s.fault?'PG25-081':id,'#fff',s.fault?'#ba4e20':'#124359')
+  oval(bottle,-.081,.079,-.009,.046,.059,.046,glove)
   for(let j=0;j<4;j++){
     const h=.033+j*.022
-    tube(bottle,[[-.073,h,-.018],[-.071,h,.036],[-.04,h,.066],[.015,h,.074]],.011,glove)
-    oval(bottle,.015,h,.074,.012,.011,.011,rubber)
+    tube(bottle,[[-.079,h,-.018],[-.075,h,-.042],[-.044,h,-.072],[.008,h,-.08]],.011,glove)
+    oval(bottle,.008,h,-.08,.012,.011,.011,rubber)
   }
-  tube(bottle,[[-.072,.094,-.016],[-.057,.12,-.058],[.004,.115,-.076]],.017,glove)
-  const near=V(),other=V()
+  tube(bottle,[[-.078,.094,-.016],[-.063,.12,.058],[.004,.115,.08]],.017,glove)
+  const wrist=V(),handTarget=V(),grip=V(-.114,.077,-.018)
   function update(t){
     const time=held?5:s.sample?t:0
-    const place=smooth(time/.65),withdraw=smooth((time-3.35)/.65),lower=1-place+withdraw
-    const fill=smooth((time-.78)/2.48)
-    bottle.position.set(tip-.095*lower,1.146-.132*lower,spout+.114*lower)
-    liquid.visible=fill>0;liquid.scale.y=.179*fill;liquid.position.y=.013+.0895*fill
-    const draw=smooth((time-.67)/.17)*(1-smooth((time-3.07)/.18))
-    grip.rotation.y=.99*draw
-    stream.visible=draw>.01
-    stream.scale.set(.007*draw,.302-.174*fill,.007*draw)
-    stream.position.y=1.467-stream.scale.y*.5
-    near.copy(bottle.position).add(V(-.108,.077,-.002))
-    other.set(.015,1.609,1.015+.023*draw)
-    pose(other,near,.251+.173*lower)
+    const place=smooth(time/.78),withdraw=smooth((time-3.9)/.89)
+    const inspect=smooth((time-4.6)/.86)
+    const turn=smooth((time-.77)/.39)*(1-smooth((time-3.34)/.38))
+    lever.rotation.y=control.rotation.y=-turn*pi/2
+    // Slide clear of the closed handle before lowering the arm. Both
+    // hands steady the bottle while the technician checks the sample.
+    const release=smooth((time-3.81)/.35),steady=smooth((time-4.13)/.75)
+    valveHand.rotation.y=turn*1.19+.46*steady
+    const fill=smooth((time-1.025)/2.615)
+    bottle.position.set(-.136*(1-place)-.115*withdraw,.995+.12*place-.077*withdraw+.22*inspect,
+      -.166*(1-place)-.191*withdraw-.033*inspect)
+    bottle.rotation.y=.27*inspect-.12*(1-place)
+    const reach=bottle.position.x+.032
+    valveHand.position.set(-.17-.146*release+steady*(reach+.316),
+      .014+.062*release+steady*(bottle.position.y+.119-control.position.y-.076),
+      steady*(bottle.position.z+.086-control.position.z))
+    liquid.visible=fill>0;liquid.scale.y=.178*fill;liquid.position.y=.013+.089*fill
+    const draw=smooth((time-.955)/.18)*(1-smooth((time-3.43)/.21))
+    const length=tip-.013-bottle.position.y-.178*fill
+    stream.visible=draw>.001
+    stream.scale.set(.011*draw,length,.011*draw)
+    stream.position.y=tip-length*.5
+    wrist.copy(grip).applyQuaternion(bottle.quaternion).add(bottle.position)
+    handTarget.set(-.065,-.015,0).applyQuaternion(valveHand.quaternion).add(valveHand.position)
+      .applyQuaternion(control.quaternion).add(control.position)
+    pose(wrist,handTarget,.36-.467*smooth(time/.64)+.399*smooth((time-1.01)/.52)
+      -.365*smooth((time-3.04)/.41)+.547*smooth((time-3.56)/.8)-.214*inspect,
+      -.126*turn+.302*withdraw)
   }
   update(0)
-  const labels=[['Branch isolation',0,1.585,.33],['Sample outlet',tip,1.481,spout],[s.fault?'ID mismatch':'PG25 sample',tip-.03,1.23,spout+.07]]
-  return {group,view:[1.15,.264,1],labels,update}
+  const labels=[['Air separator',...parts.air.spot],['Drain DV-02',x,y,z-.088],['PG25 sample',x+.03,deck+1.22,z+.04]]
+  return {group,view:[-.41,.144,1],labels,focusBox:[[x-1.22,deck-.12,z-.51],[x+1.5,6.34,z+.545]],update}
 }
 
 // The same two cabinets as the pod, viewed from the service side. A larger
 // HMI on CDU A keeps the interaction legible at the walkthrough scale.
 export function startup(s){
-  const ctx=studio(),{group,sub,box,rod,axle,oval,art,sign}=ctx
+  const ctx=studio(),{group,sub,box,rod,axle,oval,art}=ctx
   const pair=sub(group,-1.82,0,-6.555)
   pair.rotation.y=pi/2
   const source=build({commissioning:true}).group
@@ -438,13 +470,12 @@ export function startup(s){
       rod(group,[x-.012,h,d],[x+.012,h,d],.164,graphite,undefined,28)
     }
   }
-  const lightA=new T.MeshBasicMaterial(),lightB=new T.MeshBasicMaterial()
-  for(const [x,light] of [[0,lightA],[-3.64,lightB]]){
-    for(const y of [2.068,2.004,1.94])box(group,x-.439,y,-.05,.4,.017,.009,graphite)
-    box(group,x-.438,1.839,-.046,.404,.081,.018,dark,.008)
-    box(group,x-.438,1.839,-.033,.351,.039,.012,light,.005)
-  }
-  sign(group,-3.195,1.975,0,.517,.332,'CDU B')
+  // Only the A cabinet is being commissioned in this example.
+  const lightA=new T.MeshBasicMaterial()
+  for(const y of [2.068,2.004,1.94])box(group,-.439,y,-.05,.4,.017,.009,graphite)
+  box(group,-.438,1.839,-.046,.404,.081,.018,dark,.008)
+  box(group,-.438,1.839,-.033,.351,.039,.012,lightA,.005)
+  box(group,-3.195,1.975,0,.517,.332,.006,dark)
   const X=.445,Y=1.917,Z=.078
   box(group,X,Y,-.005,.807,.585,.101,graphite,.026)
   box(group,X,Y,.049,.796,.578,.055,dark,.023)
@@ -455,98 +486,160 @@ export function startup(s){
   const display=art(group,X,Y,Z,.72,.48,()=>{})
   const panel=display?.material.map.image
   const g=panel?.getContext('2d')
-  // Normalized bar positions illustrate a project profile, not setpoints.
-  function drawScreen(t,phase,temp,dp){
+  // The touchscreen and fingertip share a coordinate system. Every drag and
+  // tap begins and ends at rest, with distinct approach and release arcs.
+  const ease=t=>{
+    t=Math.min(1,Math.max(0,t))
+    return t*t*t*(10+t*(-15+t*6))
+  }
+  const mix=(u,a,b)=>a+(b-a)*u
+  const motions=[
+    {from:1.10,to:1.35,x:157,title:'Site profile',key:'Load',done:'Loaded'},
+    {from:2.43,to:3.61,x:96,end:262,title:'Supply temp.'},
+    {from:4.42,to:5.57,x:277,end:154,title:'ΔP target'},
+    {from:6.91,to:7.19,x:195,title:'Settings',key:'Apply',done:'Applied'},
+    {from:8.99,to:9.28,x:256,title:'Enable unit',key:'Start',done:'Starting'}
+  ]
+  const yTouch=254,rTip=.012
+  const xPanel=x=>X+.72*(x/512-.5)
+  const yPanel=Y+.48*(.5-yTouch/341)
+  const pointer=(m,t)=>mix(ease((t-m.from-.09)/(m.to-m.from-.18)),m.x,m.end??m.x)
+  function drawScreen(t){
     if(!g)return
-    const w=panel.width,h=panel.height
+    const m=motions[Math.floor(t/2)]
     const text=(txt,x,y,size,col,max)=>{
       g.font='bold '+size+'px Arial, sans-serif'
       g.textBaseline='middle';g.textAlign='center';g.fillStyle=col
       g.fillText(txt,x,y,max)
     }
-    const rect=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x,y,a,b)}
+    const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
     const disc=(x,y,r,c)=>{g.beginPath();g.arc(x,y,r,0,pi*2);g.fillStyle=c;g.fill()}
-    rect(0,0,w,h,'#102a3a')
-    const a=t>=7.55,b=t>=9.52
-    for(const [i,active,name] of [[0,a,'CDU A'],[1,b,'CDU B']]){
-      const x=256*i
-      rect(x,0,255,78,active?'#0a685f':'#214559')
-      disc(x+40,40,13,active?'#6ff7bf':'#f9be53')
-      text(name,x+147,44,42,'#f4fcff',172)
-    }
-    const titles=['Profile','Supply temp.','ΔP target','Start CDU A','Start CDU B','Running']
-    text(titles[phase],256,147,64,'#f1f8fb',463)
-    if(phase===1||phase===2){
-      const x=(phase===1?temp:dp)*512
-      rect(54,252,404,19,'#3b6378')
-      rect(54,252,x-54,19,'#40d5be')
-      for(let i=0;i<=8;i++)rect(53+i*50.5,291,4,13,'#7690ab')
-      disc(x,261,30,'#d7fbf5');disc(x,261,16,'#00ad97')
-    }else if(phase===5){
-      // A single live trend line continues moving during the run check.
-      g.lineWidth=7;g.strokeStyle='#53ebc6';g.beginPath()
-      for(let x=0;x<432;x+=3){
-        const y=285-57*smooth((x-30)/95)+5*Math.sin(.071*x-3*t)+2.5*Math.sin(.23*x-t)
-        if(!x)g.moveTo(x+40,y);else g.lineTo(x+40,y)
-      }
+    const line=(pts,c,w)=>{
+      g.lineWidth=w;g.lineCap='round';g.lineJoin='round';g.strokeStyle=c;g.beginPath()
+      for(const [x,y] of pts)g.lineTo(x,y)
       g.stroke()
+    }
+    rect(0,0,512,341,'#0d293b')
+    rect(0,0,512,78,'#1b435b')
+    text('CDU A',99,42,43,'#f4fcff',169)
+    const run=t>=10,starting=t>=9.2&&!run
+    disc(287,39,13,run?'#68fcc4':'#f9be53')
+    text(run?'Online':starting?'Starting':'Ready',402,42,39,run?'#82ffce':'#ffe4ac',179)
+    text(m?.title??'Running',256,146,61,'#f1f8fb',457)
+    if(m){
+      const mark=pointer(m,t),down=t>=m.from&&t<=m.to,done=t>m.to
+      if(m.end){
+        // The thumb shows relative movement, with no implied operating value.
+        for(let j=0;j<=8;j++)rect(55+50*j,292,4,13,'#7497a8')
+        line([[54,yTouch],[458,yTouch]],'#426375',19)
+        line([[54,yTouch],[mark,yTouch]],'#39d9bf',19)
+        disc(mark,yTouch,down?36:29,'#d7fbf5')
+        disc(mark,yTouch,19,'#00ad97')
+      }else{
+        const width=248
+        rect(m.x-width/2,204,width,100,done?'#0d725d':down?'#19b294':'#008476')
+        text(done?m.done:m.key,m.x,yTouch+4,55,'#fff',215)
+      }
+      if(down||t>m.to&&t<m.to+.3){
+        const alpha=1-smooth((t-m.to)/.3)
+        g.globalAlpha=alpha
+        g.beginPath();g.arc(mark,yTouch,34+15*ease((t-m.from)/.23),0,2*pi)
+        g.strokeStyle='#acfff0';g.lineWidth=4;g.stroke();g.globalAlpha=1
+      }
+      if(done&&m.key!=='Start'){
+        line([[419,191],[432,204],[458,177]],'#70ffcb',8)
+      }
     }else{
-      const x=phase===4?165:34
-      rect(x,211,262,104,'#008679')
-      const txt=phase===0?'Load':'Start'
-      text(txt,x+131,268,55,'#fff',200)
+      // A short, live response trace after the controller changes state.
+      for(const y of [215,263,311])rect(45,y,422,2,'#28495b')
+      const pts=[]
+      for(let x=0;x<425;x+=3){
+        const y=301-67*smooth((x-31)/98)+4*Math.sin(.071*x-3*t)+1.6*Math.sin(.23*x-t)
+        pts.push([x+45,y])
+      }
+      line(pts,'#62f5ce',7)
     }
     display.material.map.needsUpdate=true
   }
-  const person=studio(),body=person.group
-  group.add(body)
-  body.position.set(-.115,0,.515);body.rotation.y=1.045
-  const pose=technician(person,[0,0,0])
-  // A folded glove with the index finger extended to the active control.
+
+  const person=studio(),body=person.group,pose=technician(person,[0,0,0])
+  // Move the shoulders, head and sleeves about the belt as a single rig.
+  // The boot and trouser group remains on the floor through every reach.
+  const stance=sub(group,-.125,0,.50)
+  stance.rotation.y=1.025
+  const waist=sub(stance,0,.965,0)
+  const legs=body.children[0].children[0]
+  stance.add(legs)
+  waist.add(body);body.position.y=-.965
+
+  // The fingertip sphere is tangent to the glass at contact. The wrist's
+  // location is taken from this same articulated hand for the elbow solve.
   const finger=sub(group)
-  oval(finger,-.037,-.069,.103,.052,.047,.046,glove)
-  rod(finger,[-.064,-.105,.146],[-.033,-.066,.106],.037,glove,.045)
-  rod(finger,[-.028,-.058,.082],[-.009,-.014,.046],.014,glove)
-  rod(finger,[-.009,-.014,.046],[0,0,.011],.013,glove,.011)
-  oval(finger,0,0,.011,.011,.012,.011,rubber)
+  oval(finger,0,0,0,rTip,rTip,rTip,rubber)
+  rod(finger,[0,0,0],[-.012,-.014,.037],.0115,glove,.013)
+  oval(finger,-.012,-.014,.037,.013,.014,.014,glove)
+  rod(finger,[-.012,-.014,.037],[-.032,-.049,.079],.013,glove,.016)
+  oval(finger,-.041,-.067,.098,.049,.046,.044,glove)
+  rod(finger,[-.064,-.103,.142],[-.036,-.068,.102],.037,glove,.046)
   for(let i=0;i<3;i++){
-    const x=-.023+i*.02
-    rod(finger,[x,-.068,.091],[x+.017,-.061,.062],.013,glove,.012)
-    oval(finger,x+.016,-.064,.061,.012,.018,.012,rubber)
+    const x=-.021+i*.018,y=-.062-i*.009
+    rod(finger,[x-.009,y-.007,.091],[x+.009,y+.008,.056],.012,glove)
+    oval(finger,x+.009,y+.008,.056,.012,.013,.012,glove)
+    rod(finger,[x+.009,y+.008,.056],[x-.004,y-.014,.051],.011,glove,.01)
+    oval(finger,x-.004,y-.014,.051,.011,.012,.011,rubber)
   }
-  oval(finger,-.071,-.065,.082,.015,.032,.019,glove).rotation.z=-.26
-  const wrist=V(),offset=V(-.064,-.105,.146)
-  const inv=body.quaternion.clone().invert()
-  // A handheld work order stays clear of the touchscreen and door latches.
-  const pad=person.sub(body,.313,1.16,-.197)
-  pad.rotation.z=-.37
-  person.box(pad,0,0,0,.028,.261,.19,dark,.013)
-  person.box(pad,-.016,.002,0,.006,.231,.164,white)
-  for(let i=0;i<5;i++)person.box(pad,-.021,.08-.032*i,0,.005,.009,.112,graphite)
-  person.box(pad,-.021,.102,0,.005,.012,.12,teal)
-  const left=hand(person,body,.307,1.108,-.274,-1)
-  left.rotation.z=.53
-  const brace=V(.24,1.066,-.261)
-  let frame=-1
+  oval(finger,-.069,-.064,.079,.019,.034,.021,glove).rotation.z=-.32
+  const wrist=V(),offset=V(-.064,-.103,.142)
+  const pad=person.sub(body)
+  person.box(pad,0,0,0,.023,.254,.183,dark,.011)
+  person.box(pad,-.013,0,0,.004,.23,.164,white)
+  for(let i=0;i<5;i++)person.box(pad,-.017,.057-.031*i,0,.004,.009,.11,graphite)
+  person.box(pad,-.017,.091,0,.005,.015,.122,teal)
+  const left=hand(person,pad,-.024,-.07,-.087,-1)
+  left.rotation.z=.39
+  const brace=V(),rest=V(.13,1.256,.312),touchZ=Z+rTip
+  const a=V(),b=V(),aim=V()
+  function gesture(t){
+    const current=motions.find(m=>t>=m.from&&t<=m.to)
+    if(current)return aim.set(xPanel(pointer(current,t)),yPanel,touchZ)
+    const next=motions.find(m=>m.from>t)
+    const last=motions[next?motions.indexOf(next)-1:motions.length-1]
+    if(last)a.set(xPanel(last.end??last.x),yPanel,touchZ)
+    else a.copy(rest)
+    if(next)b.set(xPanel(next.x),yPanel,touchZ)
+    else b.copy(rest)
+    const u=ease((t-(last?.to??.18))/((next?.from??10.55)-(last?.to??.18)))
+    const arc=4*u*(1-u)
+    aim.lerpVectors(a,b,u)
+    if(!last||!next){
+      aim.x+=.062*arc
+      aim.y+=.071*arc
+      aim.z+=.039*arc
+    }else{
+      aim.y-=(t>5.55?.082:.041)*arc
+      aim.z+=(t>5.55?.149:.095)*arc
+      aim.x+=(next.end?-.036:.043)*arc
+    }
+    return aim
+  }
   function update(t){
-    // At the end of the hold the hand returns to its exact starting pose.
-    const a=t>=7.55,b=t>=9.52
-    lightA.color.set(a?0x38d495:0xffbe4a);lightB.color.set(b?0x38d495:0xffbe4a)
-    const phase=t<2?0:t<4?1:t<6?2:t<8?3:t<10?4:5
-    const temp=.245+.32*smooth((t-2.58)/.92)
-    const dp=.245+.211*smooth((t-4.59)/.88)
-    const x1=.085+.72*temp,x2=.085+.72*dp
-    const tap=(inAt,outAt)=>smooth((t-inAt+.48)/.48)*(1-smooth((t-outAt)/.43))
-    const profile=tap(1.33,1.54),tempTap=tap(2.56,3.54),dpTap=tap(4.56,5.5)
-    const startA=tap(7.43,7.58),startB=tap(9.4,9.56)
-    const u=profile+tempTap+dpTap+startA+startB
-    const x=.168*(1-u)+.318*(profile+startA)+x1*tempTap+x2*dpTap+.501*startB
-    const y=1.501+.147*(smooth(t/.8)-smooth((t-10)/1.2))
-    finger.position.set(x,y+(1.789-y)*u,.312-(.312-Z)*u)
-    wrist.copy(finger.position).add(offset).sub(body.position).applyQuaternion(inv)
-    pose(brace,wrist,-.25+.064*Math.cos(t*pi),.09-.14*u)
-    const current=Math.floor(t*30)
-    if(current!==frame){frame=current;drawScreen(t,phase,temp,dp)}
+    const touch=gesture(t)
+    const reach=smooth((.315-touch.z)/.228)
+    const read=smooth((t-11.11)/.88)+1-smooth((t-.02)/.68)
+    const arc=ease((t-.15)/.88)-ease((t-9.3)/1.15)
+    const lateral=touch.x-.275
+    const rhythm=Math.sin(t*pi/2)
+    waist.rotation.set(.032*reach+.045*lateral,-.26*lateral-.044*arc,-.057*reach-.041*read-.007*rhythm)
+    pad.position.set(.261-.043*read,1.187+.166*read+.008*rhythm,-.239-.068*read)
+    pad.rotation.set(.08,.34*read,-.52-.27*read)
+    brace.set(-.08,-.082,-.097).applyQuaternion(pad.quaternion).add(pad.position)
+    finger.position.copy(touch)
+    finger.rotation.set(-.73*(1-arc)+.072*reach,-.59*lateral+.125*(1-reach),-.104+.111*reach)
+    wrist.copy(offset).applyQuaternion(finger.quaternion).add(touch)
+    body.worldToLocal(wrist)
+    pose(brace,wrist,.395*read-.306*(1-read)+.062*reach+.02*rhythm,.388*read-.15-.51*lateral)
+    lightA.color.set(t>=10?0x38d495:0xffbe4a)
+    drawScreen(t)
   }
   update(0)
   const labels=[['CDU A',-.44,2.27,-.039],['Touch panel',.76,2.23,.06]]

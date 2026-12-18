@@ -1,3 +1,4 @@
+import {flowArrows} from './cxArrows.js'
 import * as T from './three.js'
 import {RoundedBoxGeometry} from './rounded.js'
 
@@ -49,7 +50,7 @@ export function loadbanks(s){
   put(new T.PlaneGeometry(w,h),p,new T.MeshBasicMaterial({map}),null,rotation)
  }
  function flow(path,r,phase=0){
-  const len=path.getLength(),count=Math.max(1,Math.round(len/.78))
+  const len=path.getLength(),count=Math.max(1,Math.round(len/1.01))
   paths.push({path,r,count,phase,cycles:Math.max(1,Math.round(11/len))})
  }
  const lamps=Array.from({length:8},()=>new T.MeshBasicMaterial({color:0x284756}))
@@ -156,8 +157,8 @@ export function loadbanks(s){
   batch.forEach((m,i)=>{m.updateMatrix();meshes.setMatrixAt(i,m.matrix)})
   group.add(meshes)
  }
- const arrows=new T.InstancedMesh(new T.CylinderGeometry(.86,1.27,1,12),new T.MeshBasicMaterial({color:0xffffff}),paths.reduce((n,p)=>n+p.count,0))
- arrows.userData.ignoreFit=true;arrows.frustumCulled=false;group.add(arrows)
+ const arrows=flowArrows(paths.reduce((n,p)=>n+p.count,0))
+ group.add(arrows)
  const cursor=new T.Object3D(),point=V(),tangent=V()
  function update(t){
   const phase=t%12
@@ -172,7 +173,8 @@ export function loadbanks(s){
    path.getPointAt(u,point);path.getTangentAt(u,tangent)
    cursor.position.copy(point)
    cursor.quaternion.setFromUnitVectors(Y,tangent)
-   cursor.scale.set(r,r*1.58,r);cursor.updateMatrix()
+   const taper=T.MathUtils.smoothstep(Math.min(u,1-u)*count,0,.17)
+   cursor.scale.set(r,r,r*taper);cursor.updateMatrix()
    arrows.setMatrixAt(k++,cursor.matrix)
   }
   arrows.instanceMatrix.needsUpdate=true

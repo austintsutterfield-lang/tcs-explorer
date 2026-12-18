@@ -1,3 +1,4 @@
+import {hoseArrows} from './cxArrows.js'
 import * as T from './three.js'
 import {RoundedBoxGeometry} from './rounded.js'
 
@@ -15,10 +16,10 @@ export function skid(s) {
   const speed=flow>0?.24+.53*Math.sqrt(flow/800):0
   const pulse=t=>T.MathUtils.smoothstep(t,0,1)
   const dosing=t=>rinse?t>=9.8&&t<12:cleaning?t<3:!!s.dosing
-  const circulation=t=>rinse?(t>=4.8&&t<6.7)||(t>=9.8):fill?t<5.2:true
+  const circulation=t=>rinse?(t>=4.8&&t<6.55)||(t>=9.8):fill?t<5.2:true
   const view=rinse?[2.46,2.8,8.8]:[4.11,3.29,8.3]
   const V = (...p) => new T.Vector3(...p), up = V(0,1,0)
-  const eye = V(...view).normalize()
+  const runs=[]
   const pi = Math.PI, tau = 2*pi, sin = Math.sin, cos = Math.cos
   const ink=0x182f42, navy=0x25465f, graphite=0x3e5668, steel=0x9faeb8, silver=0xc6d3dc
   const pearl=0xe2eaed, white=0xf9fcff, rubber=0x15242e, brass=0xc39255, gold=0xf0ae3c
@@ -94,57 +95,24 @@ export function skid(s) {
     return chain
   }
 
-  // Arrows are wrapped onto the actual hose surface. Their travel direction
-  // follows the point order, including through all the elbows.
-  function jacket(color,len,r,v,spacing) {
-    if(!v) return mat(color)
-    const w=128,h=64, data = new Uint8Array(w*h*4)
-    const mark = new T.Color(0xf8ffff), bg=new T.Color(color), work=new T.Color()
-    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-      const y=Math.abs(((j/32+.5)%1)-.5)*2
-      const dist=Math.abs(i/w-.584+y*.209)
-      const a=T.MathUtils.clamp((.069-dist)*120,0,1)*T.MathUtils.clamp((.803-y)*15,0,1)
-      work.copy(bg).lerp(mark,a).convertLinearToSRGB()
-      const k=(j*w+i)*4
-      data[k]=work.r*255;data[k+1]=work.g*255;data[k+2]=work.b*255;data[k+3]=255
-    }
-    const tex = new T.DataTexture(data,w,h,T.RGBAFormat)
-    tex.colorSpace=T.SRGBColorSpace
-    tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter
-    tex.generateMipmaps=true;tex.wrapS=tex.wrapT=T.RepeatWrapping
-    tex.repeat.x=len/spacing;tex.needsUpdate=true
-    ticks.push(t=>{tex.offset.x=-((t*v/spacing)%1)})
-    return new T.MeshPhongMaterial({map:tex,specular:0x25333d,shininess:26})
-  }
+  // Hoses and marker directions both follow the same measured centreline.
   function pipe(points,r,c,rad=.13,v=0,spacing=.49,smooth=false){
     const curve=smooth?new T.CatmullRomCurve3(points.map(q=>V(...q))):path(points,rad)
     const len=curve.getLength()
     const geo=new T.TubeGeometry(curve,points.length===2?1:Math.max(18,Math.ceil(len/r*2.45)),r,20,false)
-    // Align the two chevron strips with the default sight line. Unwrap
-    // changes in the Frenet frame to keep the texture smooth through bends.
-    if(v) {
-      let shift=0
-      const stride=geo.parameters.radialSegments+1,uv=geo.attributes.uv
-      for(let i=0;i<geo.normals.length;i++){
-        const a=Math.atan2(eye.dot(geo.binormals[i]),-eye.dot(geo.normals[i]))/tau
-        shift=a-Math.round(a-shift)
-        for(let j=0;j<stride;j++)uv.setY(i*stride+j,j/(stride-1)-shift)
-      }
+    const m=mesh(geo,[0,0,0],c)
+    if(v>0){
+      const count=Math.max(1,Math.round(len/Math.max(.56,spacing)))
+      runs.push({curve,r,speed:v/len,count,pipe:m})
     }
-    return mesh(geo,[0,0,0],jacket(c,len,r,v,spacing))
+    return m
   }
-
-  // Switch off the chevrons while a pump is isolated or the drained
-  // portion stands empty. Inactive lines remain physically connected.
   function timed(m,active,inactive){
-    if(!m.material.map)return
+    const run=runs.find(p=>p.pipe===m)
+    if(!run)return
+    run.active=active
     moving.add(m)
     const flowing=m.material, still=mat(inactive)
-    // A phase can end on the untextured material. The scene disposer
-    // traverses only active materials, so retire the idle texture too.
-    m.geometry.addEventListener('dispose',()=>{
-      if(m.material!==flowing){flowing.map.dispose();flowing.dispose()}
-    })
     ticks.push(t=>{m.material=active(t)?flowing:still})
   }
   function loop(...args) {
@@ -461,7 +429,7 @@ export function skid(s) {
     [fill?'Fill pump':'Flush pump',px,.56,.578])
 
   // Batch repeated static hardware by material for mobile GPUs. Moving parts
-  // and the animated pipe textures remain independent.
+  // and the timed pipe runs remain independent.
   const batches=new Map()
   for(const m of group.children){
     if(moving.has(m)||!m.geometry.index||m.material.map||m.geometry.type==='SphereGeometry'||m.material.side===T.DoubleSide)continue
@@ -493,6 +461,7 @@ export function skid(s) {
     merged.setAttribute('normal',new T.BufferAttribute(normal,3))
     mesh(merged,[0,0,0],material)
   }
+  if(runs.length)ticks.push(hoseArrows(group,runs))
   const update=t=>{for(const tick of ticks)tick(t)}
   update(0)
   return {group,view,labels,update,supply,returnPort,waste,dose,fresh}
