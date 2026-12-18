@@ -1,14 +1,14 @@
 import * as T from './three.js'
 import {RoundedBoxGeometry} from './rounded.js'
 
-// Possible leaks after tie-in. The shop spool, field branch and
-// CDU riser use enlarged weld crowns and drops for visibility.
+// Possible leaks after tie-in. The shop spool and CDU riser show welds.
+// The field example follows the gasket seam of a bolted header flange.
 const pi=Math.PI, smooth=(x,a=0,b=1)=>T.MathUtils.smoothstep(x,a,b)
 export function leakRisk(s){
  const group=new T.Group(), materials=new Map()
  const steel=0xb1c5cf, rim=0xd6e3e9, dark=0x243c50, slate=0x4e687b
  const field=s.step===2, riser=s.step===12, pipeY=.54, floor=-1.18
- const runR=.435, stemR=.336, stemY=pipeY+.845
+ const runR=.435, flangeR=.785, gasketR=flangeR-.004
  function add(g,c,x,y,z){
   if(typeof c==='number'){
    if(!materials.has(c))materials.set(c,new T.MeshPhongMaterial({
@@ -64,7 +64,7 @@ export function leakRisk(s){
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   g.setIndex(faces)
   g.computeVertexNormals()
-  const m=add(g,new T.MeshPhongMaterial({vertexColors:true,shininess:43,specular:0x41464b}),0,branch?stemY:pipeY,0)
+  const m=add(g,new T.MeshPhongMaterial({vertexColors:true,shininess:43,specular:0x41464b}),0,pipeY,0)
   if(branch)m.rotation.z=pi/2
   return m
  }
@@ -107,6 +107,34 @@ export function leakRisk(s){
   return {view:[.245,.445,1],labels:[['Supply weld',0,.514,-.171],['Return',2*center,1.047,-.205]],
     focusBox:[[-1.27,floor-.88,-1.52],[3.05,1.37,1.07]]}
  }
+ // The gasket sits between the two flange faces. The small exposed edge
+ // remains visible between the bolt heads from either side of the header.
+ function flange(){
+  const gap=.031,face=.188
+  turn(1,[[-gap,.39],[-gap,gasketR],[gap,gasketR],[gap,.39],[-gap,.39]],0x1a3647)
+  for(const d of [-1,1]){
+   turn(d,[[gap,.435],[gap,flangeR-.017],[gap+.013,flangeR],
+     [face-.014,flangeR],[face,flangeR-.014],[face,.542],[face+.012,.525],
+     [.395,.45],[.43,.436],[.43,runR]],steel)
+   for(const x of [.069,.145]){
+    turn(d,[[x-.005,flangeR],[x-.003,flangeR+.002],[x+.003,flangeR+.002],[x+.005,flangeR]],rim)
+   }
+  }
+  for(let i=0;i<8;i++){
+   const angle=(i+.5)*pi/4,y=pipeY+.647*Math.cos(angle),z=.647*Math.sin(angle)
+   const fastener=(x,r,h,c,n=24)=>{
+    const bolt=cylinder(x,y,z,r,h,c,n)
+    bolt.rotation.z=pi/2
+    return bolt
+   }
+   fastener(0,.047,.626,slate)
+   for(const d of [-1,1]){
+    fastener(d*(face+.012),.10,.024,slate)
+    fastener(d*(face+.057),.086,.070,dark,6).rotateY(angle)
+    fastener(d*(face+.099),.048,.016,rim)
+   }
+  }
+ }
  function spool(){
   box(0,floor-.075,0,4.13,.11,1.78,0x6d8799,.034)
   box(0,floor-.032,0,4.16,.064,1.81,0xc1d2dc,.021)
@@ -123,8 +151,8 @@ export function leakRisk(s){
     cylinder(x,floor+.153,end*.361,.069,.073,dark,6)
     cylinder(x,floor+.196,end*.361,.04,.022,steel)
    }
-   turn(d,[[2.142,.394],[2.09,.39],[1.787,.39],[1.382,.39],[0,.39]],0x475e71)
-   turn(d,[[0,.435],[2.13,.435],[2.15,.428],[2.15,.4],[2.142,.394]],steel)
+   turn(d,[[2.142,.394],[2.09,.39],[1.787,.39],[1.382,.39],[field?.031:0,.39]],0x475e71)
+   turn(d,[[field?.031:0,.435],[2.13,.435],[2.15,.428],[2.15,.4],[2.142,.394]],steel)
    for(const l of [1.899,1.942])turn(d,[[l-.009,.435],[l-.007,.438],[l+.007,.438],[l+.009,.435]],rim)
    turn(d,[[1.022,.435],[1.023,.439],[1.128,.439],[1.129,.435]],0x01837f)
    for(const [r,w,color] of [[.46,.206,dark],[.493,.17,slate],[.494,.111,steel]]){
@@ -135,27 +163,19 @@ export function leakRisk(s){
     cylinder(x,pipeY+.069,f*.558,.049,.064,dark,6)
    }
   }
-  if(field){
-   // Branch neck with a gently flared saddle. The circumferential joint is
-   // above the tee, clear of the intersection with the header.
-   const profile=[[.20,.395],[.30,.385],[.376,.365],[.426,.352],[.466,.341],[.53,stemR],[1.462,stemR],[1.472,.33],[1.472,.30],[1.462,.295],[.236,.295]]
-   const lathe=(p,c)=>add(new T.LatheGeometry(p.map(([h,r])=>new T.Vector2(r,h)),80),c,0,pipeY,0)
-   lathe(profile,steel)
-   lathe([[1.18,.336],[1.181,.34],[1.269,.34],[1.27,.336]],0x247eae)
-   lathe([[1.358,.336],[1.36,.34],[1.377,.34],[1.38,.336]],rim)
-  }
-  weld(field?stemR:runR,field)
-  const view=field?[-.425,.325,1]:[.365,.315,1]
-  const labels=field?[['Branch pipe',.06,stemY+.37,.32],['Field weld',0,stemY,.355]]:
+  if(field)flange()
+  else weld(runR,false)
+  const view=field?[-.52,.265,1]:[.365,.315,1]
+  const labels=field?[['Header',-.777,.7,.387],['Flange gasket',0,pipeY+.163,.763]]:
    [['Stainless pipe',-.71,.7,.387],['Shop weld',0,.665,.434]]
-  const focusBox=[[-2.15,floor-.14,-.91],[2.15,pipeY+(field?1.48:.51),.91]]
+  const focusBox=[[-2.15,floor-.14,-.91],[2.15,pipeY+(field?flangeR+.03:.51),.91]]
   return {view,labels,focusBox}
  }
  const {view,labels,focusBox}=riser?cduRoof():spool()
  if(!s.fault)return {group,view,labels,focusBox,update(){}}
  const wet=new T.MeshPhongMaterial({color:0x089bd3,shininess:38,specular:0xcfeeff})
  const highlight=new T.MeshBasicMaterial({color:0xd7fbff})
- const bottom=riser?-.373:pipeY-runR-(field?0:.023)
+ const bottom=riser?-.373:pipeY-(field?flangeR:runR+.023)
  const dropZ=riser?-.026:.052
  const points=[]
  if(riser){
@@ -165,15 +185,10 @@ export function leakRisk(s){
    points.push(new T.Vector3(0,y,z))
   }
  }else{
-  if(field){
-   // Liquid follows the branch down to the shoulder and around the run.
-   for(const [y,z] of [[.845,.357],[.804,.349],[.776,.337],[.574,.336],[.467,.34],[.389,.357],[.291,.38],[.228,.383]]){
-    points.push(new T.Vector3(0,pipeY+y,z))
-   }
-  }
-  const start=field?2.08:1.445,radial=field?runR+.005:runR+.024
+  // Coolant escapes at the exposed gasket and follows the rim to its low point.
+  const start=field?1.781:1.445,radial=field?gasketR+.012:runR+.024
   for(let i=0;i<=20;i++){
-   const angle=start-(start-.098)*i/20
+   const angle=start-(start-(field?Math.asin(dropZ/radial):.098))*i/20
    points.push(new T.Vector3(0,pipeY-radial*Math.cos(angle),radial*Math.sin(angle)))
   }
  }
@@ -181,8 +196,9 @@ export function leakRisk(s){
  const origin=points[0]
  const hole=add(new T.SphereGeometry(.033,18,12),dark,...origin)
  hole.scale.set(.68,1.27,.63)
+ if(field)hole.material=wet
  hole.rotation.z=-.42
- const run=add(new T.TubeGeometry(track,60,.021,10),wet,0,0,0)
+ const run=add(new T.TubeGeometry(track,60,field?.027:.021,10),wet,0,0,0)
  const film=add(new T.SphereGeometry(1,18,12),wet,0,bottom+.005,dropZ)
  const bead=new T.Group()
  bead.position.set(0,bottom,dropZ)

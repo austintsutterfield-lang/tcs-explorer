@@ -12,7 +12,7 @@ export const stages = [
   'Follow the approved valve lineup. Open the valves inside the test path. Keep the specified boundary valves and equipment isolated. Verify the drain and vent positions separately. Record each manual override.','open'],
  [2,'Initial hydrostatic test','Field test','Installed pod','Leak',
   'A technician pressurizes the water-filled pod from a low drain. The test includes the hose loops and end bypass. Temporary U-bends keep both CDUs outside the test.',
-  'The shop test covers only factory joints. A leaking field weld found after filling can force the crew to drain the section, repair it and retest, delaying handover.',
+  'The shop test cannot cover flanges assembled on site. Finding a leak before the final fill avoids losing coolant and delaying handover for repairs and retesting.',
   'A visible leak puts the test on hold. The crew makes the boundary safe before repair and retest.',
   'Check the rated test connection, test drawing, venting, relief protection, exclusion zone and pressure limits. Record the hold, temperature and inspection results.'],
  [4,'Flush the pod','Circulation','Temporary flush skid','Loaded filter',

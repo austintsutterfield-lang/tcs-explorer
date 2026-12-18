@@ -66,7 +66,7 @@ export function commissioning(resizeEquipment){
  </div>
  <div class="cxFooter">${action('prev',icon('left')+'Previous','navButton')}
  <div role="navigation" class="cxSequence" aria-label="Walkthrough phases">${sequence}</div>
- ${action('stages','','cxCompact')}${action('stages',icon('list')+'All stages','cxPhoneList','aria-haspopup="dialog"')}${action('next','Next stage'+icon('right'),'navButton solid')}</div>
+ ${action('stages','','cxCompact')}${action('backGuide','<span>'+icon('left')+'</span><span><small>Back to</small><strong></strong></span>','cxBack')}${action('stages',icon('list')+'All stages','cxPhoneList','aria-haspopup="dialog"')}${action('next','Next stage'+icon('right'),'navButton solid')}</div>
  <dialog class="cxModal" aria-labelledby="cxModalTitle"></dialog>`
  const read=q('.cxRead'),dialog=q('dialog'),stage=q('.cxStage')
  const view=makeView(stage,onTick)
@@ -252,7 +252,8 @@ export function commissioning(resizeEquipment){
     b.setAttribute('aria-current',s.page===i+1?'step':'false')
   })
   btn('prev').disabled=s.page===1&&!s.impact
-  btn('next').innerHTML=s.impact?'Back to guide'+icon('right'):s.page===stages.length?'Restart'+icon('replay'):
+  if(s.impact)q('.cxBack strong').textContent=current.title
+  btn('next').innerHTML=s.page===stages.length?'Restart'+icon('replay'):
     'Next stage'+icon('right')
  }
  function show(keep=false){
@@ -279,8 +280,7 @@ export function commissioning(resizeEquipment){
    <p class="cxIntro">${risk.intro}</p>
    ${track}
    <div class="cxNote ${state.fault?'warn':''} cxRiskCard" data-index="0"><div class="cxMedallion">${icon(state.fault?'alert':'check')}</div>
-    <div><h3>${partName(first)}</h3><p>${riskCaption(state,first)}</p></div></div>
-   ${action('backGuide',icon('left')+'Back to '+current.title,'cxAction cxBack')}`
+    <div><h3>${partName(first)}</h3><p>${riskCaption(state,first)}</p></div></div>`
  }
  function stageControls(){
   const s=state,k=s.step
@@ -336,6 +336,7 @@ export function commissioning(resizeEquipment){
  function back(){
   checking=false;state.impact=false;state.fault=beforeImpact
   read.scrollTop=0;show()
+  if(!expanded)read.querySelector('h1').focus({preventScroll:true})
  }
  function handle(id){
   const s=state,[key,part]=id.split('-')

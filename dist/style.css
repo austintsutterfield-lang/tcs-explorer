@@ -851,7 +851,28 @@ body.training main{visibility:hidden;pointer-events:none}
 #cx .cxRiskTrack i{display:block;transform:scaleX(0);transform-origin:left;height:5px;background:#087d76}
 #cx .cxRiskCard{margin:12px 0 16px}
 #cx .cxRiskCard h3{margin-top:2px}
-#cx .cxBack{margin:0;justify-content:flex-start;padding:12px}
+#cx .cxBack,#cx[data-pane=risks] .cxFooter .navButton{display:none}
+#cx[data-pane=risks] .cxBack{
+ display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:12px;
+ color:white;background:linear-gradient(110deg,#12354d,#17546a);border:1px solid #164058;
+ box-shadow:0 3px 8px #10364b21;border-radius:13px;padding:7px 14px 7px 9px;min-height:50px;
+}
+#cx .cxBack span:first-child{
+ display:grid;place-items:center;flex:none;width:32px;height:32px;
+ border-radius:9px;background:#c4f7ed;color:#064c51
+}
+#cx .cxBack svg{width:20px;height:20px;stroke-width:2.3;transition:transform .18s}
+#cx .cxBack small{display:block;font-size:12px;line-height:1.2;color:#aaf0e6;font-weight:600}
+#cx .cxBack strong{display:block;font-size:15px;line-height:1.25;font-weight:700}
+#cx[data-pane=risks] .cxBack:hover{background:linear-gradient(110deg,#0d4056,#08665f);color:#fff}
+#cx .cxBack:hover svg{transform:translateX(-2px)}
+#cx .cxBack:active span:first-child{background:#fff}
+#cx:not(.cxPhone)[data-pane=risks] .cxFooter{display:grid;grid-template-columns:minmax(0,1fr) var(--wide);padding:0;gap:0}
+#cx:not(.cxPhone)[data-pane=risks] .cxFooter :is(.cxSequence,.cxCompact){justify-self:center;width:calc(100% - var(--gap)*2);margin:0}
+#cx:not(.cxPhone)[data-pane=risks] .cxBack{margin-inline:var(--gap)}
+@media(max-height:600px){
+ #cx:not(.cxPhone)[data-pane=risks] .cxBack{min-height:42px;padding-block:3px}
+}
 #cx .cxDelay{display:flex;gap:9px;align-items:flex-start;font-size:14px;line-height:1.45;color:#335b77;background:#eff6fa;border-radius:10px;padding:11px 13px;margin:12px 0}
 #cx .cxDelay svg{width:18px;height:18px;margin-top:1px;flex:none}
 #cx .cxAction+.cxAction{margin-top:0}
@@ -888,7 +909,7 @@ body.training main{visibility:hidden;pointer-events:none}
  grid-template-columns:minmax(0,1fr);
  -webkit-text-size-adjust:100%;text-size-adjust:100%
 }
-#cx.cxPhone :is(.cxCompact,.cxSequence,.cxRail,.cxRead .cxRiskButton,.cxBack){display:none}
+#cx.cxPhone :is(.cxCompact,.cxSequence,.cxRail,.cxRead .cxRiskButton){display:none}
 #cx.cxPhone .cxTop{grid-template-columns:1fr auto 1fr;gap:2px;padding:0 9px}
 #cx.cxPhone .cxBrand{font-size:0;gap:0}
 #cx.cxPhone .cxBrand svg{width:29px;height:30px}
@@ -958,8 +979,16 @@ body.training main{visibility:hidden;pointer-events:none}
 #cx.cxPhone .cxFooter:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(to right,#008378 var(--cxProgress),#dfebee var(--cxProgress))}
 #cx.cxPhone .cxFooter button{min-width:0;min-height:45px;font-size:14px;gap:5px;padding:6px 8px}
 #cx.cxPhone .cxPhoneList{display:flex;color:#165364}
-#cx.cxPhone[data-pane=risks] .cxFooter{grid-template-columns:1fr 1.4fr}
-#cx.cxPhone[data-pane=risks] .cxFooter [data-cx=prev]{display:none}
+#cx.cxPhone[data-pane=risks] .cxFooter{grid-template-columns:minmax(0,1fr) auto}
+#cx.cxPhone[data-pane=risks] .cxFooter .cxBack{padding:4px 8px;gap:9px;min-height:45px;border-radius:11px}
+#cx.cxPhone .cxBack strong{font-size:14px}
+#cx.cxPhone .cxBack small{font-size:11px}
+#cx.cxPhone .cxBack span:first-child{width:29px;height:29px}
+#cx.cxPhone[data-pane=risks] .cxFooter .cxPhoneList{padding-inline:12px}
+@media(max-width:370px){
+ #cx.cxPhone[data-pane=risks] .cxFooter .cxPhoneList{padding-inline:4px}
+ #cx.cxPhone .cxBack strong{font-size:13px}
+}
 #cx.cxPhone .cxModal{width:min(520px,calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 18px));max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);margin:auto;border-radius:18px}
 #cx.cxPhone .cxDialogTitle{flex:none;padding:7px 10px 7px 18px}
 #cx.cxPhone .cxDialogTitle button{width:44px;min-height:44px}

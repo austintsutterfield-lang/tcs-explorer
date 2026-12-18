@@ -161,11 +161,28 @@ export function pod(s){
     })
    }
    if(layer.startsWith('lamp'))ticks.push(t=>o.material.color.lerpColors(src.userData.original,sea,clamp(bypass(t)*7-Number(layer.slice(4)))))
-   if(route&&!loaded){
-    // The original bypass stays installed. The path through it carries
-    // flow as well as the eight temporary distribution jumpers.
+   if(route&&(setup||restore||loaded)){
+    // The equipment mesh is one tube, ordered from supply to return.
+    // Split its straight crossing inside the valve body so each closed
+    // leg matches its own header, with no color bleed around the bends.
+    const mid=endValve[2],cross=route.path.findIndex(p=>p.z>=mid)
+    const ring=src.geometry.attributes.position.count/route.path.length
+    const stride=6*ring
+    for(const [leg,color,first,last] of [
+     [o,supply,0,cross],[o.clone(),hot,cross-1,route.path.length-1]
+    ]){
+     if(leg!==o){leg.material=src.material.clone();group.add(leg)}
+     leg.geometry=src.geometry.clone()
+     leg.userData.shared=false
+     leg.geometry.setDrawRange(first*stride,(last-first)*stride)
+     const pos=leg.geometry.attributes.position,start=(leg===o?last:first)*ring
+     for(let j=start;j<start+ring;j++)pos.setZ(j,mid)
+     const closedColor=new T.Color(color)
+     leg.material.color.copy(closedColor)
+     if(!loaded)ticks.push(t=>leg.material.color.lerpColors(closedColor,sea,bypass(t)))
+    }
+   }else if(route){
     o.material.color.copy(sea)
-    if(s.lineup)ticks.push(t=>o.material.color.lerpColors(restore?auto:amber,sea,bypass(t)))
     fluid(o,.55)
     mark(route.path,route.r,Math.sqrt(s.flow.endRate/148))
    }

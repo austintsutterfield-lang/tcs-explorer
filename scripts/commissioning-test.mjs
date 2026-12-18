@@ -6,6 +6,7 @@ import {stages} from '../dist/cxGuide.js'
 import {flushFrame,flushCue,tourSeconds,shotTimes} from '../dist/cxFlushTour.js'
 import {headerDebris,filterDebris} from '../dist/cxDebris.js'
 import {Group,Vector3,CatmullRomCurve3,Mesh,BoxGeometry,MeshPhongMaterial} from '../dist/three.js'
+import {leakRisk} from '../dist/cxLeak.js'
 import {dryDetail} from '../dist/cxDryDetail.js'
 import {dryingKit} from '../dist/cxDrying.js'
 import {loadbanks} from '../dist/cxLoadbanks.js'
@@ -92,7 +93,10 @@ const route=page=>riskFor(stages[page-1]).shots.map(o=>o.part)
 assert.deepEqual(route(4),['strainer','valve','exchanger','plate'])
 assert.deepEqual(route(5),['oilyPlate','oilyExchanger'])
 assert.deepEqual(route(11),['air','airPlate'])
-assert.deepEqual([1,3,13].flatMap(route),['shopWeld','branchWeld','riserWeld'])
+assert.deepEqual([1,3,13].flatMap(route),['shopWeld','fieldFlange','riserWeld'])
+const flange=leakRisk({...stages[2],fault:true})
+assert.deepEqual(flange.labels.map(([title])=>title),['Header','Flange gasket','Coolant leak'])
+assert(flange.labels[2][2]<flange.labels[1][2])
 for(const page of [1,3,13]){
  const detail=riskFor(stages[page-1]).shots[0].detail
  assert.match(detail,/repair/i)

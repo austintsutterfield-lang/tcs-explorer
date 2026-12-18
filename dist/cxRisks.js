@@ -2,7 +2,7 @@
 // secondary action. The key includes the valve lineup for reused scenes.
 const risk=(title,intro,shots)=>({title,intro,shots:shots.map(([part,detail])=>({part,detail}))})
 export const parts={
- shopWeld:'Shop weld',branchWeld:'Field weld',riserWeld:'CDU A supply weld',
+ shopWeld:'Shop weld',fieldFlange:'Flange gasket',riserWeld:'CDU A supply weld',
  strainer:'CDU strainer',plate:'Cold plate',exchanger:'Heat exchanger',valve:'Energy valve',
  oilyPlate:'Oil on the cold plate',oilyExchanger:'Oil on the heat exchanger',
  air:'High point without a vent',airPlate:'Air in the cold plate',bypass:'End bypass',warm:'CDU heat exchanger'
@@ -11,8 +11,8 @@ export const risks={
  1:risk('A leaking shop weld','A defect in the shop weld goes undetected until the finished pod is filled with coolant.',[
   ['shopWeld','The crew now has to isolate and drain the affected section, repair the weld and repeat the test. Work that could have been done in the shop delays startup.']
  ]),
- 2:risk('A leak at a branch weld','The branch was welded on site after the factory test. Once the system is filled, a leak appears where the branch joins the header.',[
-  ['branchWeld','The branch must come out of service for weld repair and retesting. Repeating the affected cleaning and fill checks can delay handover.']
+ 2:risk('A leaking flange','The crew joined these header sections in the field. After tie-in, coolant seeps past the gasket and drips from the bottom of the flange.',[
+  ['fieldFlange','The crew has to isolate and drain the section, repair the joint and repeat the test. Refilling the pod and rechecking the coolant can delay handover.']
  ]),
  4:risk('Follow the debris','Once the equipment is connected, coolant can carry leftover chips to several locations. Watch where debris can settle and how it affects cooling.',[
   ['strainer','Chips cover the screen upstream of the CDU pump. As the open area shrinks, less coolant may reach both rows.'],

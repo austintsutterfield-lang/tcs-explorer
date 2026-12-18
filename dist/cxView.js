@@ -29,7 +29,7 @@ function cutaways(s){
  }
  const {shots:examples}=riskFor(s)
  const models=examples.map(({part})=>{
-  if(['shopWeld','branchWeld','riserWeld'].includes(part))return leakRisk(s)
+  if(['shopWeld','fieldFlange','riserWeld'].includes(part))return leakRisk(s)
   if(part==='air')return airRisk(s)
   if(part==='airPlate')return airPlate(s)
   if(part==='bypass'){

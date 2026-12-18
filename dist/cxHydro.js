@@ -319,7 +319,29 @@ export function hydro(s) {
   for(let i=0;i<4;i++)ring(-.262-.024*i,0,0,.059,.007,mid,'x',end)
   cyl(0,0,0,.052,.006,black,'x',24,end)
   const hoseStart=V(cx-.735,ay,az)
-  const line=new T.CatmullRomCurve3([hoseStart,V(-3.331,ay,az),V(-3.553,1.362,.806),V(-3.476,1.849,.643),V(-3.122,2.203,.524),V(-2.601,2.218,.44),V(-2.017,y,port),V(seat-.326,y,port)])
+  // Two tangent quarter arcs roll out of the regulator. The last span
+  // follows the axis of the moving quick-connect at its strain relief.
+  const line=new T.CurvePath(),bend=V(),top=V(),tail=V()
+  const lower=new T.CubicBezierCurve3(hoseStart,V(),V(),bend)
+  const upper=new T.CubicBezierCurve3(bend,V(),V(),top)
+  const lead=new T.CubicBezierCurve3(top,V(),V(),tail)
+  line.add(lower);line.add(upper);line.add(lead)
+  function route(u,sag,slack){
+    const k=.55228475,rx=.57,dx=rx+slack
+    top.set(hoseStart.x-slack*.68,2.245+.15*u-.31*sag,.50+.504*sag)
+    bend.lerpVectors(hoseStart,top,.5);bend.x=hoseStart.x-dx
+    lower.v1.copy(hoseStart);lower.v1.x-=dx*k
+    lower.v2.lerpVectors(bend,hoseStart,k);lower.v2.x=bend.x
+    upper.v1.lerpVectors(bend,top,k);upper.v1.x=bend.x
+    upper.v2.copy(top);upper.v2.x-=(top.x-bend.x)*k
+    tail.set(-.326,0,0).applyQuaternion(end.quaternion).add(end.position)
+    const reach=(tail.x-top.x)*.36
+    lead.v1.copy(top);lead.v1.x+=reach
+    lead.v2.set(-reach,0,0).applyQuaternion(end.quaternion).add(tail)
+    for(const c of line.curves)c.updateArcLengths()
+    line.updateArcLengths()
+  }
+  route(0,0,0)
   const freeLength=line.getLength()
   const geometry=new T.TubeGeometry(line,50,.046,14)
   add(geometry,0,0,0,0xf5ad2e)
@@ -333,21 +355,15 @@ export function hydro(s) {
     last=u
     // Withdraw axially, then let the hose settle forward in a relaxed arc.
     const sag=smooth((u-.29)/.71)
-    end.position.set(seat-.615*u,y-.585*sag,port+.661*sag)
+    end.position.set(seat-.615*u,y-.24*sag,port+.661*sag)
     end.rotation.z=-.37*sag
-    line.points[2].set(-3.553-.213*sag,1.362+.05*sag,.806+.085*sag)
-    line.points[3].set(-3.476-.219*sag,1.849+.044*sag,.643+.264*sag)
-    line.points[4].set(-3.122-.18*u,2.203+.22*u-.374*sag,.524+.43*sag)
-    line.points[5].set(-2.601-.275*u,2.218+.115*u-.452*sag,.44+.59*sag)
-    for(const i of [6,7])line.points[i].set(i===6?-.57:-.326,0,0).applyQuaternion(end.quaternion).add(end.position)
-    // Accommodate the loose tail by widening the bend, conserving hose length.
-    line.updateArcLengths()
-    for(let i=0;i<4;i++){
-      const error=(line.getLength()-freeLength)*.55
+    // Widen the loop to take up slack without stretching the hose.
+    let slack=.35*u
+    for(let i=0;i<5;i++){
+      route(u,sag,slack)
+      const error=freeLength-line.getLength()
       if(Math.abs(error)<.0001)break
-      for(const k of [2,3])line.points[k].x+=error
-      for(const k of [1,4])line.points[k].x+=error*.45
-      line.updateArcLengths()
+      slack+=error*.6
     }
     const frenet=line.computeFrenetFrames(50,false)
     const {position,normal:attr}=geometry.attributes
