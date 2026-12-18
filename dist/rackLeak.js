@@ -7,7 +7,7 @@ const release=.60,flight=.25,first=release+flight,interval=.80,drops=6
 const lip=.434,floor=.176
 export function rackLeak(group,parts){
  const pieces=[]
- const aqua=0x00bcf5,sky=0x49dcff,glint=0xe7ffff
+ const glycol=0x91ea79,edge=0xbaf699,glint=0xf2ffe6
  // Non-indexed meshes keep the moving droplets out of the static marker BVH.
  const ball=new T.SphereGeometry(1,18,12).toNonIndexed()
  const ring=new T.TorusGeometry(1,.047,6,38).rotateX(-Math.PI/2).toNonIndexed()
@@ -20,9 +20,9 @@ export function rackLeak(group,parts){
   group.add(m)
   return m
  }
- const seal=add(ball,aqua),neck=add(ball,sky),bead=add(ball,aqua),spark=add(small,glint)
- const wave=add(ring,glint),crown=add(ball,sky)
- const splash=Array.from({length:4},()=>add(small,sky))
+ const seal=add(ball,glycol),neck=add(ball,edge),bead=add(ball,glycol),spark=add(small,glint)
+ const wave=add(ring,glint),crown=add(ball,edge)
+ const splash=Array.from({length:4},()=>add(small,edge))
  // A low meniscus with a slightly irregular contact line and a glint on
  // one edge. The liquid stays inside the tray, below the rope's top.
  const pond=new T.SphereGeometry(1,46,12)
@@ -33,7 +33,7 @@ export function rackLeak(group,parts){
   p.setXYZ(i,x*f,p.getY(i),z*f)
  }
  pond.computeVertexNormals()
- const pool=add(pond.toNonIndexed(),aqua)
+ const pool=add(pond.toNonIndexed(),glycol)
  const arc=new T.CatmullRomCurve3(Array.from({length:14},(_,k)=>{
   const a=2.14+k*.068,r=.91*outline(a)
   return new T.Vector3(r*Math.cos(a),.446,r*Math.sin(a))

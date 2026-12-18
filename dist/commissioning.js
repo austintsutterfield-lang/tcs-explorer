@@ -63,7 +63,7 @@ export function commissioning(resizeEquipment){
  let checking=false,expanded=false
  root.innerHTML=`<div class="cxTop">
  <div class="cxBrand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#123b51" stroke="none" d="M18 1 33 9.5V26L18 35 3 26V9.5Z"/><path stroke="#68e4d3" stroke-width="3" d="m10 14 8-4.5 8 4.5-8 4.5-8-4.5Zm0 6 8 4.5 8-4.5"/></svg>TCS Explorer</div>
- <div class="cxModes" role="group" aria-label="Explorer view">${action('equipment','TCS','','aria-pressed="false"')}${action('guide','Commissioning'+icon('down'),'isActive','aria-pressed="true" aria-haspopup="dialog"')}</div>
+ <div class="cxModes" role="group" aria-label="Explorer view">${action('equipment','TCS','isActive','aria-pressed="true"')}${action('guide','Commissioning'+icon('down'),'','aria-pressed="false"')}</div>
  <div class="cxSettings">${action('refs',icon('refs')+'<span>References</span>','','aria-label="References"')}</div></div>
  <div class="cxWork">
  <div class="cxScene"><div class="cxFullTitle"></div><div class="cxHead"></div>
@@ -83,7 +83,7 @@ export function commissioning(resizeEquipment){
  ${action('stages','','cxCompact')}${action('backGuide','<span>'+icon('left')+'</span><span><small>Back to</small><strong></strong></span>','cxBack')}${action('stages',icon('list')+'All stages','cxPhoneList','aria-haspopup="dialog"')}${action('next','Next stage'+icon('right'),'navButton solid')}</div>
  <dialog class="cxModal" aria-labelledby="cxModalTitle"></dialog>`
  const read=q('.cxRead'),dialog=q('dialog'),stage=q('.cxStage')
- const view=makeView(stage,onTick)
+ let view=null
  const btn=id=>q('[data-cx="'+id+'"]')
  // The mobile layout uses the existing cue, choices and verification text.
  // Only move controls at layout changes so camera and playback are uninterrupted.
@@ -133,6 +133,7 @@ export function commissioning(resizeEquipment){
  read.addEventListener('scroll',scrollHint,{passive:true})
  new ResizeObserver(scrollHint).observe(read)
  phone.addEventListener('change',()=>{
+  if(!view)return
   const detail=read.querySelector('details')
   if(detail)detail.open=false
   arrange();read.scrollTop=0
@@ -353,7 +354,11 @@ export function commissioning(resizeEquipment){
   else guide.removeAttribute('aria-haspopup')
   document.body.classList.toggle('training',training)
   main.inert=training;root.hidden=!training;resume.hidden=training
-  view.setActive(training)
+  // Create the walkthrough on first use, then retain its current stage.
+  if(training&&!view){
+   view=makeView(stage,onTick)
+   show()
+  }else view?.setActive(training)
   if(!training)resizeEquipment()
   const activeMode=training?guide:tcs
   activeMode.focus({preventScroll:true})
@@ -425,7 +430,6 @@ export function commissioning(resizeEquipment){
   if(!id||e.key===' '&&e.target.closest('button,summary'))return
   e.preventDefault();handle(id)
  })
- main.inert=true
- show()
+ resume.append(modes)
 }
 

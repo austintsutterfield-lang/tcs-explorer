@@ -906,6 +906,5 @@ document.addEventListener('keydown',e=>{
 })
 document.addEventListener('visibilitychange',()=>{last=0})
 window.addEventListener('resize',resize)
-sceneState();resize();play(playing);tick(performance.now())
-
 commissioning(resize)
+sceneState();resize();play(playing);tick(performance.now())
