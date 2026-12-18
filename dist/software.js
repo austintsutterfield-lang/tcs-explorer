@@ -98,7 +98,7 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     const id = mesh.userData.id ?? '';
     if (!idIndex.has(id)) idIndex.set(id, ids.push(id)-1);
     const leaf=!!mesh.userData.side;
-    const hinges=leaf||mesh.userData.layer==='aligned'||mesh.userData.layer==='pointer';
+    const hinges=leaf||mesh.userData.layer==='aligned'||mesh.userData.layer==='pointer'||mesh.userData.layer==='rackLeak';
     const part={mesh, center:new THREE.Vector3(), owner:idIndex.get(id), visible:true, leaf,
                 matrix:dynamic?new THREE.Matrix4():hinges?mesh.matrixWorld.clone():null, moving:false,
                 color:mesh.material.color?.getHex(), fog:0, mapVersion:mesh.material.map?.version};
@@ -408,6 +408,8 @@ export function makeSoftware(canvas, THREE, scene, opts={}) {
     for (const part of parts) {
       let shown=part.mesh.visible && part.mesh.material.visible!==false;
       if(!dynamic&&shown&&part.matrix){
+        // One wetting animation is reused at the selected rack's rope.
+        if(part.mesh.userData.layer==='rackLeak')part.owner=idIndex.get(part.mesh.userData.id);
         part.mesh.updateMatrixWorld();
         if(!part.matrix.equals(part.mesh.matrixWorld)){
           part.matrix.copy(part.mesh.matrixWorld);

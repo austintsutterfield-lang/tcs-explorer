@@ -7,10 +7,13 @@ import {renderer} from './graphics.js'
 import {systemMarkers,clearMarkers} from './markers.js'
 import {inspect,openings} from './inspection.js'
 import {bypassDrive} from './bypass.js'
+import {rackLeak} from './rackLeak.js'
 import {description} from './content.js'
 
 const $=id=>document.getElementById(id)
 const {group,parts,routes,doors}=build()
+const spill=rackLeak(group,parts)
+let leak=null
 let canvas=$('model')
 const stage=$('stage'),flow=$('flow'),ctx=flow.getContext('2d'),panel=$('panel'),tip=$('tip')
 const insideIcon=$('insideIcon')
@@ -18,7 +21,7 @@ let draw=renderer(canvas,group)
 const camera=new T.OrthographicCamera(-1,1,1,-1,.05,150)
 const V=(...p)=>new T.Vector3(...p),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-const index=['cduA','trainA','cdusupply','supply','branchA1','shutA1','rackA1','plateA1','rropeA1','evA1','return','air','vent-r','buffer','cdureturn','exp','drain','drain-a','bypass']
+const index=['cduA','trainA','cdusupply','supply','branchA1','shutA1','rackA1','plateA1','rropeA1','evA1','return','air','vent-r','buffer','cdureturn','exp','drain','bypass']
 const shutoff=id=>['shut','rshut'].includes(parts[id]?.kind)
 const paired=(a,b)=>shutoff(a)&&shutoff(b)&&a.slice(-2)===b.slice(-2)
 const insideKeys=['filter','pump','hx','facility','plc','vfd','crope']
@@ -31,10 +34,8 @@ let isolated='',rackOpen=false
 const sections=index.filter(id=>openings[parts[id].kind])
 const systemLabel=stage.getAttribute('aria-label')
 const world=$('world')
-let outgoing=null,cutLevel=0,oldLevel=0,worldLevel=1,overview=null,highlight=''
+let outgoing=null,cutLevel=0,oldLevel=0,worldLevel=1,highlight=''
 let cut=null,cutParent='',sectionRack='A1',ventChoice='vent-r',plateIndex=-1
-const trail=[]
-let sectionSlot=-1
 let autoFit=true,unit='',field={spans:[],ends:[]}
 const layout=systemMarkers(parts,activateMarker,group)
 const names={cdu:'CDU',train:'CDU train',rack:'IT rack',shut:'Rack shutoff valves'}
@@ -52,7 +53,7 @@ function homeView(orbit=null){
  if(!extents){
    extents=[]
    for(const m of group.children){
-     if(m.userData.layer==='inside'||m.userData.layer==='interior')continue
+     if(m.userData.layer==='rackLeak'||m.userData.layer==='inside'||m.userData.layer==='interior')continue
      const b=m.geometry.boundingBox
      if(!b||m.material.map)continue
      for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])extents.push(V(x,y,z))
@@ -65,9 +66,9 @@ function homeView(orbit=null){
  const target=V(0,1.95,0)
  target.addScaledVector(R,(lx+hx)*.5-target.dot(R));target.addScaledVector(U,(ly+hy)*.5-target.dot(U))
  // Keep full-size views wherever the pod already clears the view switch.
- const room=Math.max(84,H-72-homeTop)
- const size=Math.min((W*(tall?.959:.91))/(hx-lx),Math.min((H-67)*.911,room)/(hy-ly))
- const cy=Math.max((H-53)*.5,homeTop+(hy-ly)*size*.5)
+ const room=Math.max(84,H-20-homeTop)
+ const size=Math.min((W*(tall?.959:.91))/(hx-lx),Math.min((H-20)*.93,room)/(hy-ly))
+ const cy=(H+homeTop-16)*.5
  return {...base,target,scale:size,cx:W/2,cy}
 }
 function detailView(id){
@@ -90,9 +91,8 @@ function detailView(id){
    p={spot:[x,2.075,z+Math.sign(z)*.42],span:4.61,el:.158,yaw:z>0?-.20:Math.PI-.20}
  }
  const mobile=onMobile(),box=panel.getBoundingClientRect()
- const controls=$('controls').getBoundingClientRect()
- const upper=mobile?controls.bottom+4:W<=960&&H<=500?$('back').getBoundingClientRect().bottom+4:0
- const available=mobile?W:box.left,lower=mobile?box.top:controls.top-2
+ const upper=mobile||W<=960&&H<=500?$('back').getBoundingClientRect().bottom+4:0
+ const available=mobile?W:box.left,lower=mobile?box.top:H-8
  const aw=Math.max(available-20,120),ah=Math.max(lower-upper-14,92)
  let scale=Math.min(aw,ah)/p.span
  if(['supply','return'].includes(id))scale=Math.min(aw/p.span,ah/(id==='return'?5.77:4.25))
@@ -187,7 +187,7 @@ function render(dt){
  camera.lookAt(v.target);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  const retain=!cut&&chosen==='bypass'&&!animation&&!gliding
  draw(camera,quick||gliding,clock,drive,v.scale,draw.gpu||retain)
- if(!cut&&!doors.moving&&!stage.classList.contains('travelling'))layout(camera,W,H,chosen,unit,chosen?panel.getBoundingClientRect():null,onMobile(),isolated,rackOpen)
+ if(!leak&&!cut&&!doors.moving&&!stage.classList.contains('travelling'))layout(camera,W,H,chosen,unit,chosen?panel.getBoundingClientRect():null,onMobile(),isolated,rackOpen)
  if(!draw.gpu)field=projectArrows({routes,view:v,normal:direction(v),R:right(v),U:up(v),draw,rx:w/W,ry:h/H,drive,
   visible:({layer,id})=>layer==='interior'||layer==='inside'?doors.inside(id):true,
   related:(id,layer,route)=>highlight?pathMatches(id,route):!chosen||isRelated(id,chosen,layer)})
@@ -201,7 +201,7 @@ function resize(){
  minScale=homeView().scale*.50
  if(draw.gpu)flow.hidden=true
  else{flow.width=Math.round(W*dpr);flow.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
- if(overview&&before)overview=homeView(overview)
+ if(leak){frameLeak();advanceLeak(0);return}
  if(cut)cut.resize(W,H,onMobile(),panel.getBoundingClientRect())
  moveTo(chosen?detailView(chosen):homeView(before?shown:null),true)
  if(cut)shown=view
@@ -237,17 +237,23 @@ const drive=bypassDrive()
 const bypassMeshes=group.children.filter(m=>m.userData.id==='bypass')
 const pointer=bypassMeshes.find(m=>m.userData.layer==='pointer')
 const spindle=pointer.geometry.boundingSphere.center
-const crossover=bypassMeshes.find(m=>m.userData.route)
-const cooling=new T.Color(supply),lit=new T.Color(0x6ed7c7)
+const lit=new T.Color(0x6ed7c7)
 const lamps=bypassMeshes.filter(m=>m.userData.layer.startsWith('lamp'))
 function updateSwitch(){
- $('demo').setAttribute('aria-checked',String(low))
+ $('demo').setAttribute('aria-pressed',String(low))
+ $('normalDemand').setAttribute('aria-pressed',String(!low))
+ updateStroke()
+}
+function updateStroke(){
+ $('valveStroke').style.transform='scaleX('+drive.open+')'
+ const state=low?'Modulating':drive.open?'Closing':'Closed'
+ if($('valveMotion').textContent!==state)$('valveMotion').textContent=state
 }
 function positionValve(){
  const q=drive.open
  pointer.rotation.y=q*Math.PI/2
  pointer.position.copy(spindle).applyQuaternion(pointer.quaternion).negate().add(spindle)
- crossover.material.color.lerpColors(crossover.userData.original,cooling,q)
+ if(chosen==='bypass')updateStroke()
  for(const lamp of lamps){
    const index=Number(lamp.userData.layer.slice(4))
    lamp.material.color.lerpColors(lamp.userData.original,lit,ease(q*7-index))
@@ -256,7 +262,7 @@ function positionValve(){
 function advanceDemand(dt){
  const inspecting=cut&&chosen==='bypass'
  const run=inspecting?cut.playing:playing&&(!cut||worldLevel>.001)
- const changed=drive.tick(dt,low,run,reduce.matches)
+ const changed=drive.tick(dt,low,run,false)
  if(!changed)return
  positionValve()
  if(worldLevel<=.001)return
@@ -270,7 +276,8 @@ function tick(t){
  last=t
  if(animation)advance(t)
  if(doors.tick(dt))request(doors.moving)
- turnFlags(dt)
+ if(leak&&playing)advanceLeak(dt)
+ if(!leak||playing)turnFlags(dt)
  advanceDemand(dt)
  if(cut){
    if(cutLevel>0)cut.tick(t,cutLevel)
@@ -297,7 +304,7 @@ const isOpen=id=>!!chosen&&(!!isolated||rackOpen||rackInterior.includes(parts[ch
 function isRelated(id,key,layer){
  if(!key)return false
  if(id===key||parts[id].header===key)return true
- if(isolated&&id.endsWith(isolated)&&rackKinds.includes(parts[id].kind))return true
+ if((isolated||leak)&&id.endsWith(isolated||leak.row)&&rackKinds.includes(parts[id].kind))return true
  if(unit&&key==='cdu'+unit&&parts[id].unit===unit)return true
  if(parts[id].kind==='train'){
    if(key==='cdureturn')return layer!=='feed'
@@ -329,7 +336,7 @@ function choosePath(name){
 for(const key of ['supply','return'])$(key+'Key').onclick=()=>{
  if(chosen)return
  interrupt()
- choosePath(key);sceneState(true)
+ choosePath(key);toggleMenu(false);sceneState(true)
  moveTo(shown||view)
  if(animation)animation.duration=290
 }
@@ -342,6 +349,7 @@ function sceneState(animate=false){
  for(const f of flags)f.target=Number(!!isolated&&f.mesh.userData.id.endsWith(isolated))
  for(const mesh of group.children){
    const {id,layer,original}=mesh.userData
+   if(layer==='rackLeak')continue
    mesh.visible=mesh.userData.side?doors.shown(id):layer==='interior'||layer==='inside'?doors.inside(id):true
    if(!mesh.visible)continue
    active.push(mesh)
@@ -364,13 +372,116 @@ function sceneState(animate=false){
  if(drive.open)positionValve()
  request(false)
 }
+// A leak affects only the two shutoffs and the flow paths of its own rack.
+// Times are presentation cues. The alarm waits for liquid to reach the rope.
+const leakCues=[
+ [0,'Normal operation','Coolant flows through the cold plates. Both rack valves are open and the sensing rope is dry.'],
+ [4,'Leaking hose connection','A bead of coolant forms where the blue supply hose connects to the lowest cold plate.'],
+ [4.85,'Coolant in the tray','Drops collect in the tray and spread toward the yellow sensing rope.'],
+ [6.35,'Leak detected','Coolant wets the rope. The monitor turns red and signals the two shutoff valves above this rack.'],
+ [9.75,'Closing both valves','The supply and return shutoffs turn together to isolate this rack from both headers.'],
+ [10.4,'Rack isolated','Flow through this rack has stopped. The other racks keep cooling. Liquid can remain under pressure in the isolated rack.']
+]
+function startLeak(){
+ if(leak)return
+ interrupt();hideTip();hoverEvent=null;gliding=false
+ const finishPanel=panelChange(panel)
+ const row=chosen.slice(-2)
+ leak={row,time:0,previous:playing,initial:shown||view,
+   sensor:parts[chosen].indicator,
+   paths:routes.filter(r=>r.mode==='rack'&&r.id.endsWith(row)),
+   valves:flags.filter(f=>f.mesh.userData.id.endsWith(row))}
+ isolated=''
+ clearMarkers()
+ document.body.classList.add('simulating')
+ panel.classList.add('simulation')
+ $('leakDemo').querySelector('.leakValves').classList.toggle('reverse',row[0]==='B')
+ $('name').textContent='Leak simulation'
+ $('location').textContent='Rack '+row
+ $('overview').hidden=true;$('leakDemo').hidden=false
+ $('copy').scrollTop=0
+ stage.setAttribute('aria-label','Rack '+row+' leak simulation')
+ sceneState();play(true)
+ leakStatus(0)
+ frameLeak();advanceLeak(0);finishPanel()
+ $('endLeak').focus({preventScroll:true})
+}
+function frameLeak(){
+ const [x,,front]=parts['plate'+leak.row].spot,dir=Math.sign(front)
+ const box=panel.getBoundingClientRect(),mobile=onMobile()
+ const right=mobile?W:box.left,top=mobile||H<=500?$('back').getBoundingClientRect().bottom+4:6
+ const bottom=mobile?box.top-2:H-6
+ const w=Math.max(120,right-20),h=Math.max(90,bottom-top-10)
+ const shot=(y,z,width,height,angle,el)=>({
+   target:V(x,y,z*dir),cx:right/2,cy:(top+bottom)/2,scale:Math.min(w/width,h/height),
+   yaw:dir>0?angle:Math.PI-angle,el
+ })
+ const wide=shot(2.04,2.39,2.74,4.58,-.17,.15)
+ const fitting=shot(.43,Math.abs(front),1.28,1.08,.20,.38)
+ const tray=shot(.35,Math.abs(front),1.24,.95,.20,.88)
+ const shutoffs=shot(3.47,2.19,1.74,1.65,-.17,.16)
+ const poses=[[0,leak.initial||wide],[1.3,wide],[2.5,wide],[4,fitting],[4.25,fitting],[5.55,tray],
+   [7.85,tray],[9.55,shutoffs],[12,shutoffs],[13.6,wide],[16,wide]]
+ const moves=poses.slice(1).map(([end,to],i)=>{
+   const [start,from]=poses[i]
+   const travel=flight(from,to,Math.min(w,h))
+   return {end,at:t=>from===to||reduce.matches?to:travel.pose((t-start)/(end-start))}
+ })
+ leak.pose=t=>moves.find(m=>m.end>=t).at(t)
+}
+function leakStatus(t){
+ const cue=leakCues.findLast(c=>t>=c[0])
+ if(cue===leak.cue)return
+ leak.cue=cue
+ const alarm=t>=6.35,state=t>=10.4?'Closed':t>=9.75?'Closing':'Open'
+ $('leakPhase').textContent=cue[1]
+ $('leakDetail').textContent=cue[2]
+ $('leakIndicator').textContent=alarm?'Alarm':'Normal'
+ $('leakStatus').classList.toggle('alarm',alarm)
+ $('leakSupply').textContent=$('leakReturn').textContent=state
+ if(alarm)leak.sensor.material.color.setHex(0xff251e)
+ else leak.sensor.material.color.copy(leak.sensor.userData.original)
+ for(const flag of leak.valves)flag.target=Number(t>=9.75)
+ for(const path of leak.paths)path.stopped=t>=10.4
+}
+function advanceLeak(dt){
+ leak.time+=dt
+ if(leak.time>=16){
+   // Reset out of sight between passes, without showing an automatic restart.
+   leak.time=0;leak.initial=null;frameLeak()
+   leakStatus(0);turnFlags(1)
+ }
+ const t=leak.time
+ leakStatus(t)
+ spill.update(leak.row,t-4)
+ view=leak.pose(t)
+ const fade=reduce.matches?1:t>15.6?ease((16-t)/.4):!leak.initial?ease(t/.4):1
+ if(fade!==worldLevel)setWorld(fade)
+ request(true)
+}
+function stopLeak(){
+ if(!leak)return
+ const previous=leak.previous
+ for(const f of leak.valves)f.target=0
+ for(const path of leak.paths)path.stopped=false
+ turnFlags(1)
+ leak.sensor.material.color.copy(leak.sensor.userData.original)
+ spill.clear();leak=null;setWorld(1)
+ document.body.classList.remove('simulating')
+ panel.classList.remove('simulation')
+ stage.setAttribute('aria-label',systemLabel)
+ $('leakDemo').hidden=true
+ play(previous)
+}
+$('endLeak').onclick=()=>{select(chosen);$('isolate').focus({preventScroll:true})}
+
 function populate(slot=-1){
  const p=parts[chosen],desc=description(p)
  const open=!!unit&&p.kind==='cdu'
  const insideRack=rackOpen&&p.kind==='rack'
  const viewingInside=document.body.classList.contains('inspect')
  $('overview').hidden=viewingInside
- $('name').textContent=open?'Inside CDU '+unit:insideRack?'Inside rack '+chosen.slice(-2):p.vessel?parts[p.vessel].name+' drain':p.name
+ $('name').textContent=open?'Inside CDU '+unit:insideRack?'Inside rack '+chosen.slice(-2):p.name
  $('importance').hidden=!!isolated||open||insideRack||viewingInside
  $('why').textContent=desc[3]
  // On touch screens the pointer can't remain over a marker to identify
@@ -432,7 +543,7 @@ function populate(slot=-1){
    $('backUnit').textContent='Back to rack '+row
  }
  $('isolate').hidden=!rackKinds.includes(p.kind)||viewingInside||p.kind==='plate'||(p.kind==='rack'&&!insideRack&&!isolated)
- $('isolate').textContent=isolated?'Reset demonstration':'Show rack isolation'
+ $('isolate').textContent=isolated?'Reset demonstration':p.kind==='rrope'?'Simulate leak':'Show rack isolation'
  $('howTitle').textContent=isolated?'What closed':pair?'How they work together':sense?'How it detects a leak':'How it works'
  $('whereTitle').textContent=isolated?'What stays connected':sense?'Why it’s here':'In the loop'
  if(isolated){
@@ -443,7 +554,7 @@ function populate(slot=-1){
    $('cabinet').hidden=$('backUnit').hidden=true
  }
  ;['purpose','how','where'].forEach((id,i)=>$(id).textContent=desc[i])
- $('demand').hidden=$('demo').hidden=chosen!=='bypass'
+ $('demand').hidden=chosen!=='bypass'
  if(chosen==='bypass')updateSwitch()
  for(const button of $('items').children)button.setAttribute('aria-current',String(p.kind==='drain'?button.dataset.id===chosen:parts[button.dataset.id].kind===(pair?'shut':p.kind)))
  $('copy').scrollTop=0
@@ -479,58 +590,33 @@ function reveal(){
      {duration:275,easing:'cubic-bezier(.18,.72,.26,1)'})
  }
 }
-// Store only view data. The outgoing cutaway and its renderer are disposed
-// as usual. Returning to an ancestor also unwinds explicit parent links.
-function remember(id,mode,returning){
+// Back is the same fixed destination from every equipment view.
+function enterDetail(){
  $('back').hidden=false
- if(!chosen&&!overview){
-   const v=shown||view
-   overview={...v,target:v.target.clone(),autoFit}
- }
  if(highlight)choosePath('')
- if(!chosen||returning)return
- const current=cut?'cut':rackOpen||chosen==='cdu'+unit?'cabinet':'overview'
- if(chosen===id&&current===mode)return
- const ancestor=trail.findIndex(page=>page.id===id&&page.mode===mode)
- if(ancestor>=0){trail.length=ancestor;return}
- const v=animation?.end||view
- trail.push({id:chosen,mode:current,scroll:$('copy').scrollTop,low,isolated,
-   sectionRack,ventChoice,parent:cutParent,slot:sectionSlot,inside:cut?.snapshot(),
-   camera:cut?null:{...v,target:v.target.clone()},width:W,height:H})
 }
-function goBack(){
- if(!chosen)return
- toggleMenu(false);hideTip()
- // Stepping through internal parts stays at the same level.
- if(cut?.leavePart())return
- if(isolated){$('isolate').click();return}
- if(low&&!cut){$('demo').click();return}
- const page=trail.pop()
- if(!page){
-   select('')
-   stage.focus({preventScroll:true})
-   return
- }
- sectionRack=page.sectionRack;ventChoice=page.ventChoice
- if(page.inside)openSection(page.id,page.parent,page.slot,page)
- else select(page.id,page.mode==='cabinet',false,page)
+function goHome(){
+ select('')
+ stage.focus({preventScroll:true})
 }
-$('back').onclick=goBack
+$('back').onclick=goHome
 function closeSection(){
  if(cutParent)openSection(cutParent)
  else select(chosen)
 }
-function openSection(id,parent='',slot=-1,returning=null){
+function openSection(id,parent='',slot=-1){
+ stopLeak()
  const finishPanel=panelChange(panel)
- remember(id,'cut',returning)
+ enterDetail()
  panel.hidden=false;panel.inert=false;document.body.classList.add('detail')
  clearMarkers()
  toggleMenu(false);hideTip();hoverEvent=null;hover=''
  if(cut)endSection()
- cutParent=parent;sectionSlot=slot
+ cutParent=parent
  const p=parts[id]
- const sameBypass=id==='bypass'&&chosen===id
- low=sameBypass?low:returning?.low??false
+ low=id==='bypass'
+ drive.tick(0,low,false,true)
+ positionValve()
  unit=p.unit||'';rackOpen=false;chosen=id;isolated=''
  plateIndex=p.kind==='plate'?slot:-1
  if(p.kind==='ev'||p.kind==='plate')sectionRack=id.slice(-2)
@@ -540,7 +626,7 @@ function openSection(id,parent='',slot=-1,returning=null){
  $('copy').setAttribute('aria-live','off')
  populate(slot)
  $('middle').append($('cabinet'))
- $('cabinet').textContent=parent?'Back':'Overview'
+ $('cabinet').textContent=parent?parts[parent].name:'Overview'
  $('cabinet').title=parent?'Back to '+parts[parent].name:p.name+' overview'
  $('home').title='Reset cutaway view';$('home').setAttribute('aria-label','Reset cutaway view')
  $('previous').textContent=unit?'CDU '+unit:'Previous'
@@ -557,28 +643,30 @@ function openSection(id,parent='',slot=-1,returning=null){
  }
  stage.setAttribute('aria-label',$('name').textContent+' cutaway. Select an internal part. Drag to tilt, scroll to zoom, shift-drag to pan. Escape closes the cutaway.')
  const layer=outgoing?.layer==='sectionCanvas'?'sectionAlt':'sectionCanvas'
- cut=inspect(p.kind,sameBypass?playing:!reduce.matches,child=>openSection(child,id),layer,id==='bypass'?drive:null)
+ cut=inspect(p.kind,!reduce.matches,child=>openSection(child,id),layer,id==='bypass'?drive:null)
  sceneState(true)
  moveTo(detailView(id))
  cut.resize(W,H,onMobile(),panel.getBoundingClientRect())
- if(returning)cut.restore(returning.inside)
  play(cut.playing)
  cut.tick(performance.now(),cutLevel);finishPanel();reveal()
- $('copy').scrollTop=returning?.scroll??0
+ $('copy').scrollTop=0
 }
-function select(id,keep=false,reset=false,returning=null){
- if(paired(id,chosen)&&!returning){toggleMenu(false);return}
+function select(id,keep=false){
+ if(paired(id,chosen)){toggleMenu(false);return}
  const finishPanel=panelChange(panel)
- if(id)remember(id,keep&&['cdu','rack'].includes(parts[id].kind)?'cabinet':'overview',returning)
- else if(highlight)choosePath('')
- const restore=id||reset?null:overview
- if(!id){overview=null;trail.length=0;$('back').hidden=true}
+ stopLeak()
+ if(id)enterDetail()
+ else{
+   if(highlight)choosePath('')
+   $('back').hidden=true
+ }
  if(cut)endSection(!id)
  toggleMenu(false)
  hover='';hideTip()
- const sameBypass=id==='bypass'&&chosen===id
- if(!sameBypass)low=returning?.low??false
- chosen=id;autoFit=!id&&(restore?.autoFit??true);isolated=returning?.isolated??''
+ if(id!=='bypass'||chosen!==id){
+   low=false;drive.tick(0,false,false,true);positionValve()
+ }
+ chosen=id;autoFit=!id;isolated=''
  unit=parts[id]?.unit||(keep&&parts[id]?.kind==='cdu'?id.slice(-1):'')
  rackOpen=keep&&parts[id]?.kind==='rack'
  panel.hidden=!id;panel.inert=!id;document.body.classList.toggle('detail',!!id)
@@ -589,14 +677,13 @@ function select(id,keep=false,reset=false,returning=null){
    populate()
  }else for(const el of $('items').children)el.removeAttribute('aria-current')
  sceneState(true)
- const cameraFits=returning&&returning.width===W&&returning.height===H
- moveTo(cameraFits?returning.camera:id?detailView(id):restore||homeView())
+ moveTo(id?detailView(id):homeView())
  finishPanel();reveal()
- if(returning)$('copy').scrollTop=returning.scroll
 }
 $('backUnit').onclick=()=>unit?select('cdu'+unit,true):select('rack'+chosen.slice(-2),true)
 $('isolate').onclick=()=>{
  if(!chosen||cut||!rackKinds.includes(parts[chosen].kind))return
+ if(parts[chosen].kind==='rrope'){startLeak();return}
  const finishPanel=panelChange(panel)
  isolated=isolated?'':chosen.slice(-2)
  hover='';hoverEvent=null
@@ -637,11 +724,11 @@ function next(n){
 }
 function toggleMenu(open){
  menu=open;$('menu').hidden=!open;$('list').setAttribute('aria-expanded',String(open));hideTip()
- if(open)$('items').querySelector('button').focus({preventScroll:true})
+ if(open){$('items').scrollTop=0;$('items').querySelector('button').focus({preventScroll:true})}
 }
 for(const id of index){
  const p=parts[id],b=document.createElement('button'),tag=document.createElement('small')
- b.dataset.id=id;b.textContent=p.vessel?parts[p.vessel].name+' drain':names[p.kind]||p.name;tag.textContent=shutoff(id)?'XV-S / XV-R':p.tag;b.append(tag)
+ b.dataset.id=id;b.textContent=names[p.kind]||p.name;tag.textContent=shutoff(id)?'XV-S / XV-R':p.tag;b.append(tag)
  b.onclick=()=>{
    select(id)
    const action=$('cabinet')
@@ -653,20 +740,25 @@ for(const id of index){
 function play(run){
  if(cut)cut.play(run)
  else playing=run
- const title=(run?'Pause':'Play')+(cut&&chosen!=='bypass'?' cycle':' flow')
+ const title=(run?'Pause':'Play')+(leak?' simulation':cut&&chosen!=='bypass'?' cycle':' flow')
  $('play').dataset.state=run?'playing':'paused'
  $('play').querySelector('span').textContent=cut?(run?'Pause':'Play'):'Flow'
  $('play').setAttribute('aria-label',title);$('play').title=title+' (Space)'
  $('pauseicon').setAttribute('d',run?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4L20 12 6 20Z')
 }
-$('demo').onclick=()=>{
- if(chosen!=='bypass')return
- low=!low
+function setDemand(value){
+ if(chosen!=='bypass'||value===low)return
+ low=value
+ if(!(cut?cut.playing:playing)){
+   drive.tick(0,low,false,true);positionValve();request(false)
+ }
  updateSwitch()
 }
+$('demo').onclick=()=>setDemand(true)
+$('normalDemand').onclick=()=>setDemand(false)
 $('play').onclick=()=>play(!(cut?cut.playing:playing))
-$('home').onclick=()=>cut?cut.fit():select('',false,true)
-$('close').onclick=()=>select('')
+$('home').onclick=()=>cut?cut.fit():goHome()
+$('close').onclick=goHome
 $('previous').onclick=()=>next(-1);$('next').onclick=()=>next(1)
 $('cancel').onclick=()=>{toggleMenu(false);$('list').focus()}
 $('list').onclick=()=>toggleMenu(!menu)
@@ -695,7 +787,7 @@ function hideTip(){
 }
 function hoverAt(){
  hoverFrame=0
- if(!hoverEvent||animation||(!cut&&doors.moving)||gliding||pointers.size||menu||panel.classList.contains('reading')||hoverEvent.target.closest('.pin'))return
+ if(leak||!hoverEvent||animation||(!cut&&doors.moving)||gliding||pointers.size||menu||panel.classList.contains('reading')||hoverEvent.target.closest('.pin'))return
  const {clientX:x,clientY:y}=hoverEvent,id=pick(x,y)
  if(id&&(id===(cut?cut.selected:chosen)||!cut&&paired(id,chosen))){hideTip();return}
  if(hover!==id){
@@ -710,6 +802,7 @@ function hoverAt(){
  tip.style.top=(y>53?y-tip.offsetHeight-12:y+19)+'px'
 }
 function zoom(amount,x,y){
+ if(leak)return
  interrupt();autoFit=false;hideTip()
  if(cut){cut.magnify(amount,x,y);return}
  x??=view.cx;y??=view.cy
@@ -795,7 +888,8 @@ stage.addEventListener('wheel',e=>{
 document.addEventListener('keydown',e=>{
  if(document.body.classList.contains('training'))return
  if(e.ctrlKey||e.metaKey||e.altKey)return
- if(e.key==='Escape'){if(menu){toggleMenu(false);$('list').focus()}else if(cut)closeSection();else if(isolated)$('isolate').click();else if(parts[chosen]?.kind==='rrope')select('rack'+chosen.slice(-2),true);else if(rackOpen)select(chosen);else if(unit)select('cdu'+unit,!!parts[chosen].unit);else select('')}
+ if(leak&&['ArrowDown','ArrowUp','P','p'].includes(e.key))return
+ if(e.key==='Escape'){if(menu){toggleMenu(false);$('list').focus()}else if(leak)select(chosen);else if(cut)closeSection();else if(isolated)$('isolate').click();else if(parts[chosen]?.kind==='rrope')select('rack'+chosen.slice(-2),true);else if(rackOpen)select(chosen);else if(unit)select('cdu'+unit,!!parts[chosen].unit);else select('')}
  else if(e.key==='p'||e.key==='P')toggleMenu(!menu)
  else if(e.key==='+'||e.key==='=')zoom(1.2)
  else if(e.key==='-')zoom(1/1.2)

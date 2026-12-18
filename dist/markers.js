@@ -5,7 +5,7 @@ import {innerPoints} from './points.js'
 const point=a=>new Vector3(...a)
 const pins=document.getElementById('pins')
 const touchView=matchMedia('(max-width:960px), (any-pointer:coarse)')
-const controls=document.getElementById('controls')
+const play=document.getElementById('play'),listButton=document.getElementById('list')
 const back=document.getElementById('back')
 const viewSwitch=document.getElementById('cxResume')
 const cache=new Map()
@@ -111,7 +111,7 @@ export function systemMarkers(parts,activate,group){
    }else if(p.kind==='bypass'){
      add(outer,id,p.pin,'Open minimum-flow bypass valve · '+tag,28,-4)
    }else if(p.kind==='drain'){
-     add(outer,id,p.pin,'Open '+parts[p.vessel].name.toLowerCase()+' drain · '+tag,id==='drain-a'?11:-14,6)
+     add(outer,id,p.pin,'Open low-point drain · '+tag,-14,6)
    }else if(p.kind==='vent'){
      add(outer,id,[x,y+.061,z],'Open '+(id==='vent-a'?'automatic vent':'high-point vent')+' · '+tag,id==='vent-c'?18:-17,-6)
    }else if(p.kind==='shut'||p.kind==='rshut'){
@@ -137,9 +137,8 @@ export function systemMarkers(parts,activate,group){
      (p.kind==='branch'&&b.id==='ev'+row)||(p.kind==='train'&&b.id==='cdu'+chosen.at(-1))||
      (p.kind==='air'&&b.id==='vent-a')||(p.kind==='return'&&b.id==='air')||
      parts[b.id].header===chosen||parts[b.id].vessel===chosen||((p.kind==='supply'||p.kind==='return')&&b.id==='bypass'))
-   const bar=controls.getBoundingClientRect()
-   const r=chosen&&!mobile?box.left:w,bottom=chosen&&mobile?box.top:bar.top
-   const top=chosen&&mobile?bar.bottom+3:0
+   const r=chosen&&!mobile?box.left:w,bottom=chosen&&mobile?box.top:h
+   const top=chosen&&mobile?back.getBoundingClientRect().bottom+4:0
    eye.setFromMatrixColumn(camera.matrixWorld,2)
    const active=chosen&&list.some(pin=>pin.id===chosen)?chosen:''
    paint('system',list,camera,w,h,0,r,top,bottom,active,sight(camera,w),unit?eye.x>-.045:openRack?eye.z*Math.sign(p.spot[2])<.01:false)
@@ -234,7 +233,8 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
  }
  // Give the selected part priority when markers are close together.
  const priority=touch&&active?list.find(pin=>pin.id===active):null
- const corner=back.hidden?null:back.getBoundingClientRect()
+ const corner=(back.hidden?listButton:back).getBoundingClientRect()
+ const playback=play.getBoundingClientRect()
  const toggle=viewSwitch.hidden?null:viewSwitch.getBoundingClientRect()
  const order=priority?[priority,...list.filter(pin=>pin!==priority)]:list
  for(const pin of order){
@@ -248,7 +248,8 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
    function fit([ox,oy]){
      const dx=ox*d,dy=oy*d,x=sx+dx,y=sy+dy
      if(x<13||x>right-13||y<top+13||y>bottom-13)return 0
-     if(corner&&x<corner.right+15&&y<corner.bottom+15)return 0
+     if(x<corner.right+15&&y<corner.bottom+15)return 0
+     if(x>playback.left-15&&x<playback.right+15&&y<playback.bottom+15)return 0
      if(toggle&&x>toggle.left-16&&x<toggle.right+16&&y<toggle.bottom+16)return 0
      if(seen.some(other=>(other.x-x)**2+(other.y-y)**2<(pin.choices&&other.adaptive?29:gap)**2))return 0
      if(blocked&&blocked(pin.id,x,y))return 0

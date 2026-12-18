@@ -55,13 +55,12 @@ The Windows build is portable and unsigned. Use the HTML version if company poli
 | Inspect equipment | Select it, use **+** or open the Parts menu |
 | Open a cutaway | Choose **Look inside** or select the same **+** again |
 | Step through components | Previous and Next, or left and right arrow keys |
-| Go back one level | Select **Back** in the top left. From an internal part, this returns to the whole cutaway. |
-| Return to the system | Select **×** in the details panel. |
+| Return to the full pod | Select **Back** in the top left or **×** in the details panel. |
 | Pause the animation | Use the playback control |
 
 On a phone, tap **+** inside a cutaway to see the part name beside the model and its explanation in the panel. **Previous part** and **Next part** step through the internals. Tap **All parts** to return to the list.
 
-Try **IT rack**, **Cold plate**, then **Heat path**. For the two coolant circuits, open a **CDU**, then its **plate heat exchanger**. Rack isolation is a manually selected example. Equipment geometry, flow markings and heat paths are illustrative.
+Try **IT rack**, **Cold plate**, then **Heat path**. For the two coolant circuits, open a **CDU**, then its **plate heat exchanger**. Open **Rack leak rope** and choose **Simulate leak** to follow a drip from the hose fitting to the sensing rope and see both rack shutoffs close. The example repeats automatically. In **Minimum-flow bypass**, **Look inside** starts with reduced rack demand. Select **Normal** to see the valve close. Equipment geometry, flow markings and heat paths are illustrative.
 
 ## Build from source
 
@@ -95,7 +94,7 @@ The desktop host loads a local file using WebView2. It runs as the current user 
 
 1. Check normal and reduced-motion playback on the full loop.
 2. Inspect the cold plate inside a rack, switch to Heat path and return to the same rack.
-3. Try a rack isolation and reset. Inspect the CDU pumps and the two heat exchanger circuits.
+3. Run the leak simulation, watch the alarm and shutoffs, and return home with Back. Inspect the CDU pumps and the two heat exchanger circuits.
 4. On a Windows x64 computer with WebView2, extract into a folder with spaces and test launch, resize, pause, resume and exit while offline.
 
 Three.js and IBM Plex Sans notices are in `dist/THREE-LICENSE.txt` and `dist/fonts/OFL.txt`. The Windows ZIP includes the Microsoft WebView2 redistribution notices in `Licenses/`.

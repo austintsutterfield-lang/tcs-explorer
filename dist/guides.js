@@ -45,8 +45,7 @@ export const guides={
    media:['Coalescing mesh','Fine strands give small bubbles a surface to cling to until they grow large enough to rise.'],
    vent:['Automatic air vent','A float opens the vent as air collects and closes it as coolant rises.'],
    outlet:['Outlet to buffer tank','Coolant exits below the air pocket.'],
-   body:['Separator body','The wider body gives bubbles time to rise.'],
-   drain:['Low-point drain','The drain empties the space below the mesh.']
+   body:['Separator body','The wider body gives bubbles time to rise.']
   }
  },
  vent:{
@@ -70,7 +69,7 @@ export const guides={
   }
  },
  bypass:{
-  summary:'When rack flow falls below the combined minimum for the running CDUs, the bypass opens. It routes enough supply coolant into the return to make up the difference. As rack flow recovers, the valve closes.',
+  summary:'As rack demand falls, the valve opens wider to maintain minimum flow through the running CDUs. As demand rises, the valve narrows the opening. It closes when the racks draw enough flow on their own.',
   parts:{
    inlet:['Supply connection','The bypass takes coolant from the supply header beyond the last rack branch.'],
    drive:['Electric actuator','A geared motor positions the disc in response to the flow controller.'],
@@ -80,9 +79,9 @@ export const guides={
   }
  },
  drain:{
-  summary:'The drain stays closed during normal operation. During service, a quarter turn aligns the passage through the ball with the drain. Air enters through a vent as gravity empties the isolated vessel.',
+  summary:'The valve stays closed in normal operation. A quarter turn lines up the hole in the ball with the pipe. With air entering through a vent, coolant can drain from the isolated section by gravity.',
   parts:{
-   inlet:['Vessel connection','The branch sits below the main connections so the remaining coolant can drain.'],
+   inlet:['Low-point connection','The branch sits below the main connections so the remaining coolant can drain.'],
    handle:['Handle and stem','The handle turns the stem and ball together through 90 degrees.'],
    ball:['Bored ball','When the valve closes, the passage turns across the pipe and the solid face blocks flow.'],
    seats:['Body and seats','Two seats seal against the curved surface of the ball.'],

@@ -115,14 +115,14 @@ const entries = {
  'Air gathers at local high points. A vent here releases pockets that could restrict flow through the header.'
  ],
  drain:[
- 'This valve lets coolant out of the vessel during service.',
- 'The drain normally stays closed. During service, air enters the isolated vessel through a vent as coolant drains.',
- 'An outlet at the bottom of the vessel lets gravity drain the coolant below the main connections.'
+ 'A low-point drain lets the crew empty an isolated section of piping or equipment for service.',
+ 'The valve normally stays closed. When it opens, coolant flows into a collection line and air enters through a vent to replace it.',
+ 'The drain sits below the main connections so gravity can carry out coolant that would otherwise collect there.'
  ],
  bypass:[
  'The bypass connects the supply and return headers beyond the last rack.',
  'If rack flow drops below the combined minimum for the running CDUs, the valve routes the difference from supply to return.',
- 'Beyond the last rack, the open valve keeps coolant moving through the ends of both headers. It closes as rack demand recovers.'
+ 'The valve opens wider as rack demand falls. It closes when the racks alone provide the minimum flow.'
  ]
 }
 // One system-level consequence per equipment type, separate from the
@@ -151,7 +151,7 @@ const importance={
  buffer:'When rack load rises suddenly, the extra coolant slows the temperature rise and gives the CDUs time to respond.',
  exp:'Without room for the coolant to expand, even a small rise in temperature can cause a sharp pressure increase.',
  vent:'Trapped air can leave part of the loop short of coolant after filling. The vent gives that air a way out.',
- drain:'Once the vessel is isolated, the crew can empty it for maintenance without draining the whole loop.',
+ drain:'Draining only the section being serviced limits coolant loss and reduces the amount of refilling and venting afterward.',
  bypass:'The CDUs still need a minimum flow when rack demand drops. The bypass gives that flow a path back to the CDUs.'
 }
 export function description(part){
@@ -159,6 +159,5 @@ export function description(part){
  const [purpose,how,where]=entries[kind]
  let position=where
  if(part.id==='vent-a')position='Above the return header, the vent releases air from the top of the separator before coolant drops to the buffer tank.'
- if(part.kind==='drain')position=where.replace('vessel',part.id==='drain'?'buffer tank':'air separator')
  return [purpose,how,position,importance[kind]]
 }

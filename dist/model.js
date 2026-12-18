@@ -233,7 +233,12 @@ for(const y of [1.99,yR-.541])coupling(V(dropX,y,stationZ),Y,.146,true)
 coupling(V(-1.994,1.45,stationZ),X,.145,true)
 part('bypass','BPV-01','Minimum-flow bypass',[5.81,(yS+yR)/2+.19,0],3.26,1.24,.322)
 parts.bypass.pin=[5.87,yR+.415,0]
-pipe([[5.54,yS,zS],[5.87,yS,zS],[5.87,yR,zS],[5.87,yR,zR],[5.54,yR,zR]],.108,steel,true,.141,'bypass')
+// The commissioning model animates its own boundary on a continuous route.
+if(commissioning)pipe([[5.54,yS,zS],[5.87,yS,zS],[5.87,yR,zS],[5.87,yR,zR],[5.54,yR,zR]],.108,steel,true,.141,'bypass')
+else{
+ pipe([[5.54,yS,zS],[5.87,yS,zS],[5.87,yR,zS],[5.87,yR,0]],.108,blue,true,.141,'bypass')
+ pipe([[5.87,yR,0],[5.87,yR,zR],[5.54,yR,zR]],.108,hot,true,.141,'bypass')
+}
 for(const [h,z] of [[yS,zS],[yR,zR]]){
  cylinder(V(5.462,h,z),V(5.645,h,z),.153,steel,24,.115)
  collar(V(5.469,h,z),X,.162,.039,graph)
@@ -393,20 +398,20 @@ drain('drain','DV-01',BT,.32,stationZ)
 part('air','AS-01','Air separator',[AS,yR+.079,zR],2.87,-.252,.185)
 {
  const x=AS,y=yR,z=zR
- drum(x,y,z,.334,.8,0x507787,36)
+ drum(x,y,z,.334,.8,0x507787,64)
  for(const j of [-1,1]){
-  ball(x,y+j*.40,z,.334,.192,.334,0x507787,32)
-  drum(x,y+j*.37,z,.347,.073,graph,36)
-  drum(x,y+j*.37,z,.352,.04,steel,36)
-  collar(V(x+j*.348,y,z),X,.164,.105,hot,24)
+  ball(x,y+j*.40,z,.334,.192,.334,0x507787,64)
+  drum(x,y+j*.37,z,.347,.073,graph,64)
+  drum(x,y+j*.37,z,.352,.04,steel,64)
+  collar(V(x+j*.348,y,z),X,.164,.105,hot,48)
   coupling(V(x+j*.469,y,z),X,.146,true)
  }
  plate(x,y+.01,z+.339,.337,.105,'AS-01')
  drum(x,y+.602,z,.091,.13,steel)
- drum(x,y-.587,z,.067,.146,gold)
+ if(commissioning)drum(x,y-.587,z,.067,.146,gold)
 }
 vent('vent-a','AV-03',AS,yR+.639,zR)
-drain('drain-a','DV-02',AS,yR-.630,zR)
+if(commissioning)drain('drain-a','DV-02',AS,yR-.630,zR)
 part('exp','ET-01','Expansion tank',[-4.22,1.11,3.76],3.85,-.355,.25)
 {
  const x=-3.52,z=3.76,tank=0x346889
@@ -447,7 +452,7 @@ function rackShutoff(key,x,z,dir,returning){
  collar(V(x,y,face+.003*dir),Z,.071,.016,black,20)
  // A position flag follows the bore, vertical for open and across for shut.
  layer='aligned'
- box(x,y,face+.016*dir,.031,.112,.014,0x96f6d7,.005)
+ box(x,y,face+.016*dir,.041,.118,.014,0x96f6d7,.005)
  layer=''
 }
 // Flexible sensing cable mounted in the collection tray. Dark bands are
@@ -479,7 +484,7 @@ function rackSensor(x,front,dir,key){
  block(.235,.246,-.008,.155,.107,.084,connector,.011)
  block(.235,.246,.038,.136,.089,.015,yellow,.006)
  block(.235,.246,.048,.102,.054,.01,ink,.005)
- block(.235,.247,.055,.048,.012,.006,light)
+ block(.235,.247,.055,.073,.026,.008,light)
  parts[id].pin=point(.235,.246,.055)
 }
 function cduSensor(x,z,k){
@@ -789,7 +794,9 @@ for(const b of batches.values()){
  g.computeBoundingBox();g.computeBoundingSphere()
  const metal=[steel,bright,silver,brass,gold].includes(b.c)
  const m=new T.MeshPhongMaterial({color:b.c,specular:metal?0x686663:0x252728,shininess:metal?52:32})
- wrap(new T.Mesh(g,m),b.id,b.layer,b.side)
+ const mesh=new T.Mesh(g,m)
+ if(b.id.startsWith('rrope')&&b.c===light)parts[b.id].indicator=mesh
+ wrap(mesh,b.id,b.layer,b.side)
 }
 group.updateMatrixWorld(true)
 return {group,parts,routes,doors:cabinetDoors(group,parts)}

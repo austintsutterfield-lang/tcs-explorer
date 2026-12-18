@@ -382,67 +382,112 @@ export function vent(){
 }
 
 export function separator(){
- const K=kit(),{root,section,shaft,drum,ring,sleeve,face,stream,block,conduit}=K
- const r=.706,half=.731,profile=dome(r,half,.377)
- section('body',profile,.069,0x507787,steel,1.263,0x415a68,42)
- for(const s of [1,-1]){
-  ring('body',s*.723,.741,.129,gun,steel,1.263)
-  ring('body',s*.723,.753,.058,steel,aluminum,1.263)
+ const K=kit(),{root,section,shaft,drum,ring,sleeve,shape,block,mesh}=K
+ const cut=pi/2,r=.706,inside=.64,half=.731,head=.377,innerHead=.314,bore=.187,end=1.597
+ // Both domes meet the cylinder tangentially. Carry the section thickness
+ // around each crown and stop the exposed rim at the two open nozzles.
+ function profile(radius,height){
+  return [
+   ...seq(25,(_,t)=>[radius*Math.sin(t*cut),-half-height*Math.cos(t*cut)]),
+   ...[-.55,-.34,-.23,...seq(11,(_,t)=>bore*(2*t-1)),.23,.34,.55].map(y=>[radius,y]),
+   ...seq(25,(_,t)=>[radius*Math.cos(t*cut),half+height*Math.sin(t*cut)])]
  }
- face('body',profile.map(([x,y])=>[x*.911,y*.989]),0x935337,-.065)
+ const outer=profile(r,head),inner=profile(inside,innerHead)
+ const wall=new T.LatheGeometry(outer.map(([x,y])=>new T.Vector2(x,y)),72,cut,pi)
+ mesh('body',wall,0x507787).material.side=T.DoubleSide
+ // The fluid uses one color ramp and matching vertices on both sides of
+ // each port. The shading follows the inner wall, including the end caps.
+ const strip=document.createElement('canvas')
+ strip.width=256;strip.height=4
+ const ctx=strip.getContext('2d'),shade=ctx.createLinearGradient(0,0,256,0)
+ shade.addColorStop(0,'#ed8150');shade.addColorStop(.72,'#df693b');shade.addColorStop(1,'#b84f2b')
+ ctx.fillStyle=shade;ctx.fillRect(0,0,strip.width,strip.height)
+ const palette=new T.CanvasTexture(strip)
+ function liquid(id,rows,n){
+  const pos=[],uv=[],indices=[]
+  rows.forEach(([a,b,y],j)=>{
+   for(let i=0;i<n;i++){
+    const x=a+(b-a)*i/(n-1),k=j*n+i
+    const radial=Math.hypot(x/inside,Math.max(0,Math.abs(y)-half)/innerHead)
+    const port=ramp(.36,inside,Math.abs(x))*(1-ramp(bore,.23,Math.abs(y)))
+    pos.push(x,y,0);uv.push(sat(radial*(1-port)+port*Math.abs(y)/bore),.5)
+    if(i&&j)indices.push(k-n-1,k-n,k,k-n-1,k,k-1)
+   }
+  })
+  const m=shape(id,pos,indices,0xffffff)
+  m.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  m.material.dispose()
+  m.material=new T.MeshBasicMaterial({map:palette,side:T.DoubleSide})
+ }
+ liquid('body',inner.map(([x,y])=>[-x,x,y]),25)
  for(const s of [1,-1]){
-  const key=s>0?'inlet':'outlet'
-  conduit(key,[s*.535,0,.226],[s*1.597,0,.226],.23,.043,red,0xc76b3b)
-  for(const u of [1.077,1.173])sleeve(key,s*u,0,.226,.302,.076,steel,aluminum,1.331)
+  const rim=[],indices=[]
+  outer.forEach(([x,y],i)=>{
+   const [u,v]=inner[i],k=i*2
+   rim.push(s*x,y,0,s*u,v,0)
+   if(i&&(y<=-bore||y>bore))indices.push(k-2,k,k-1,k-1,k,k+1)
+  })
+  shape('body',rim,s<0?indices.reverse():indices,steel)
+  ring('body',s*.723,.741,.118,gun,steel,cut)
+  ring('body',s*.723,.753,.056,steel,aluminum,cut)
+  const key=s>0?'inlet':'outlet',start=root.children.length
+  section(key,[[.23,inside],[.23,end]],.23-bore,red,steel,cut,gun,48)
+  const turn=new T.Quaternion().setFromAxisAngle(V(0,0,1),-s*cut)
+  for(const m of root.children.slice(start)){m.position.applyQuaternion(turn);m.quaternion.premultiply(turn)}
+  for(const u of [1.077,1.173])sleeve(key,s*u,0,0,.302,.076,steel,aluminum,cut)
+  liquid(key,seq(11,(_,t)=>[s*inside,s*end,bore*(2*t-1)]),2)
  }
  // Open lattice, with staggered wires in depth and room for the bulk flow.
  for(const side of [-1,1]){
   for(let j=-8;j<=8;j++){
-   const a=j*.109,sideDepth=side*.032+.113
+   const a=j*.109,sideDepth=side*.019+.113
    const x0=Math.max(-.342,(-.55-a)/.983),x1=Math.min(.342,(.55-a)/.983)
    if(x1-x0<.03)continue
-   shaft('media',[side*x0,a+x0*.983,sideDepth],[side*x1,a+x1*.983,sideDepth],.012,side<0?0xa3afb5:0xc2d0d4,7)
+   shaft('media',[side*x0,a+x0*.983,sideDepth],[side*x1,a+x1*.983,sideDepth],.011,side<0?0x99b2bb:0xc2d0d4,12)
   }
   block('media',[side*.348,0,.125],[.037,1.157,.123],0x607884,.009)
   block('media',[0,side*.569,.125],[.758,.052,.161],steel,.008)
  }
- drum('vent',1.083,.134,.149,steel)
+ drum('vent',1.109,.134,.107,steel,48)
  drum('vent',1.224,.153,.171,brass,10)
- drum('vent',1.389,.162,.237,brass,28)
- drum('vent',1.478,.18,.049,bronze)
+ drum('vent',1.389,.162,.237,brass,48)
+ drum('vent',1.478,.18,.049,bronze,48)
  drum('vent',1.521,.094,.073,edge)
- drum('vent',1.581,.048,.069,dark,12,.037)
- drum('drain',-1.137,.079,.14,brass,8)
- drum('drain',-1.259,.113,.148,gun,10)
- shaft('drain',[0,-1.246,.074],[0,-1.246,.166],.052,steel)
- block('drain',[.141,-1.246,.18],[.391,.05,.057],red,.011)
- drum('drain',-1.392,.074,.16,brass,8)
- drum('drain',-1.466,.092,.064,dark,10)
- const flow=[]
- for(const j of [-1,0,1]){
-  const y=j*.101
-  flow.push(stream('inlet',[[1.62,y,.296],[.771,y,.296],[.555,y*1.59,.291],[.373,y*2.32,.158]],6,.017,0xffe2bf,2.37))
-  flow.push(stream('outlet',[[-.373,y*2.33,.158],[-.62,y*1.57,.291],[-.818,y,.296],[-1.62,y,.296]],6,.017,0xffe2bf,2.37))
- }
- const incoming=bubbles(K,'inlet',27),gather=bubbles(K,'media',9),released=bubbles(K,'vent',17)
- const contacts=[[.292,.071],[.249,-.185],[.16,.234],[.079,.015],[-.04,-.179],[-.14,.294],[-.232,-.08],[.209,.379],[-.194,.139]]
- function update(f){
-  flow.forEach((fn,i)=>fn(5*f+.13*i))
-  contacts.forEach(([x,y],i)=>{
-   const off=.128*i/9
-   for(let j=0;j<3;j++){
-    const u=(f-off-.056*j)/.294,a=sat(u)
-    const origin=.115*Math.sin(2.86*i+1.7*j),h=origin+(y-origin)*ramp(.355,1,a)
-    incoming(3*i+j,1.626+(x-1.626)*a,h+.023*Math.sin(9*a+i)*Math.sin(a*pi),.298-.108*ramp(.64,.96,a),.027*pulse(0,.053,.965,1,u))
-   }
-   const size=.031*Math.cbrt(ramp(.277,.295,f-off)+ramp(.333,.351,f-off)+ramp(.389,.407,f-off))
-   const t=ramp(.409,.74,f-off)
-   gather(i,x*(1-ramp(.53,1,t))+.038*Math.sin(8*t+i)*Math.sin(pi*t),y+(1.055-y)*t,.224,size*(1-ramp(.943,1,t)))
+ drum('vent',1.581,.048,.069,dark,24,.037)
+ // White flow chevrons travel with the return coolant through both ports.
+ const flow=[],chevron=new T.BufferGeometry()
+ chevron.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,0,1,0,.66,1,0,-.31,0,0,.66,-1,0,0,-1,0],3))
+ chevron.setIndex([0,1,2,0,2,3,0,3,4,0,4,5]);chevron.computeVertexNormals()
+ for(const s of [1,-1])for(const row of [-1,1])for(let j=0;j<5;j++){
+  const m=mesh(s>0?'inlet':'outlet',chevron,0xfff8ea,[0,0,0],0,true)
+  m.material.side=T.DoubleSide
+  flow.push(t=>{
+   const u=(t+j/5+row*.046)%1,v=s>0?1-u:u
+   m.position.set(s*(.367+1.22*v),row*(.083+.083*(1-ramp(0,.28,v))),.029)
+   m.rotation.z=-s*row*.32*(1-ramp(0,.28,v))
+   m.scale.setScalar(.036*pulse(0,.077,.923,1,u))
   })
-  for(let i=0;i<17;i++){
-   const t=(f-.74-i*.0072)/.132
-   released(i,.037+.161*t*Math.sin(i*4),1.595+.365*t,.021,.023*pulse(0,.119,.83,1,t))
-  }
+ }
+ // Stagger the groups around the complete cycle, so there is always air
+ // arriving, coalescing on the lattice and rising toward the vent.
+ const contacts=[[.292,.071],[.249,-.185],[.16,.234],[.079,.015],[-.04,-.179],[-.14,.294],[-.232,-.08],[.209,.379],[-.194,.139]]
+ const incoming=bubbles(K,'inlet',contacts.length*3),gather=bubbles(K,'media',contacts.length),released=bubbles(K,'vent',contacts.length)
+ function update(f){
+  flow.forEach(fn=>fn(5*f+1))
+  contacts.forEach(([x,y],i)=>{
+   const t=(f+i/contacts.length)%1
+   for(let j=0;j<3;j++){
+    const u=(t-.052*j)/.3,a=1-(1-sat(u))**1.16
+    const px=end+(x-end)*a,spread=ramp(0,1,(inside-px)/(inside-x))
+    const origin=.105*Math.sin(2.86*i+1.7*j),h=origin+(y-origin)*spread
+    incoming(3*i+j,px,h+.018*Math.sin(9*a+i)*Math.sin(a*pi),.09+.132*ramp(.48,.94,a),.026*pulse(0,.08,.942,1,u))
+   }
+   const size=.035*Math.cbrt(ramp(.28,.3,t)+ramp(.332,.352,t)+ramp(.384,.404,t))
+   const rise=ramp(.421,.827,t)
+   gather(i,x*(1-ramp(.46,1,rise))+.045*Math.sin(8*rise+i)*Math.sin(pi*rise),y+(1.055-y)*rise,.222,size*(1-ramp(.94,1,rise)))
+   const v=sat((t-.829)/.171)
+   released(i,.037+.113*v*Math.sin(i*4),1.602+.33*v,.021,.029*pulse(0,.13,.72,1,v))
+  })
  }
  const motionBounds=[V(-.15,1.99,.021),V(.225,1.99,.021)]
  return {root,span:4.27,yaw:-.17,el:.131,period:13,update,motionBounds}

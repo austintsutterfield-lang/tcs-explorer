@@ -33,7 +33,7 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
  let canvas=$(layer),retired=false,level=-1
  const bits=$('bits')
  let draw=renderer(canvas,root,true)
- const vesselDrain=kind==='air'?'drain-a':kind==='buffer'?'drain':''
+ const vesselDrain=kind==='buffer'?'drain':''
  const markers=sectionMarkers(kind,labels,focus,vesselDrain?()=>openChild(vesselDrain):null,ownerAt)
  const cam=new T.OrthographicCamera(-1,1,1,-1,.02,80)
  let rect,spin=yaw,tilt=el,zoom=1,px=0,py=0,dirty=true,position=0,pose=[yaw,el,1,0,0],moving=false
@@ -141,9 +141,9 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
      setReading()
      box=panel.getBoundingClientRect()
    }
-   const top=mobile?Math.max(56,$('controls').getBoundingClientRect().bottom+4):
+   const top=mobile?Math.max(56,$('back').getBoundingClientRect().bottom+4):
      w<=960&&h<=500?$('back').getBoundingClientRect().bottom+4:0
-   const bottom=mobile?box.top-2:$('controls').getBoundingClientRect().top-1
+   const bottom=mobile?box.top-2:h-6
    const width=mobile?w:box.left,height=Math.max(80,bottom-top)
    const margin=tags.length&&width>660&&height>390?128:0
    const size=Math.min(width-margin,height)
@@ -451,33 +451,5 @@ export function inspect(kind,run,openChild,layer='sectionCanvas',drive=null){
    focus(order[(order.indexOf(selected)+n+order.length)%order.length])
    return true
  }
- function leavePart(){
-   if(!selected)return false
-   focus('')
-   copy.scrollTop=overviewScroll
-   return true
- }
- function snapshot(){
-   return {selected,overviewScroll,circuit,separate,scenario,position,run,size:rect.size,w:rect.w,h:rect.h,
-     pose:[spin,tilt,zoom,px,py],savedPose:savedPose?.slice()}
- }
- function restore(state){
-   if(setMode)showScenario(state.scenario)
-   if(isPlate){
-     layerPose(state.separate)
-     spread=Number(state.separate);lift=null
-   }
-   if(state.selected)focus(state.selected,true)
-   else if(isolate)traceCircuit(state.circuit)
-   const ratio=rect.size/state.size
-   const scaled=([a,b,z,x,y])=>[a,b,z,x*ratio,y*ratio]
-   savedPose=state.savedPose?scaled(state.savedPose):null
-   pose=scaled(state.pose)
-   ;[spin,tilt,zoom,px,py]=pose
-   overviewScroll=state.overviewScroll
-   position=state.position;run=state.run
-   flight=null;dirty=true
-   if(selected&&(state.w!==rect.w||state.h!==rect.h))framePart(selected)
- }
- return {step,leavePart,snapshot,restore,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run},get selected(){return selected}}
+ return {step,layer,resize,tick,pick,focus,turn,pan,magnify,fit,play,detach,dispose,labels,get playing(){return run},get selected(){return selected}}
 }

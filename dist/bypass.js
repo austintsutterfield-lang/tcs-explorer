@@ -15,19 +15,25 @@ const passesPerMetre=1.1615
 // Both views use the same demand switch and shaft position. Integrate
 // distance per frame so that a speed change never rephases moving arrows.
 export function bypassDrive(){
- let stroke=0,velocity=0
+ const cycle=10.5
+ let stroke=0,elapsed=0
  return {
    open:0,travel:0,rack:0,
    tick(dt,low,run,instant){
      const before=this.open,target=Number(low)
-     if(instant)stroke=target
-     if(stroke!==target){
-       velocity+=((low?1:-1)-velocity)*(1-Math.exp(-dt*24))
-       stroke=clamp(stroke+velocity*dt/1.18)
+     if(instant){
+       stroke=target
+       elapsed=0
+     }else if(run){
+       stroke=clamp(stroke+(low?1:-1)*dt/1.12)
+       if(low)elapsed=(elapsed+dt)%cycle
+       if(!stroke)elapsed=0
      }
-     if(stroke===target)velocity=0
-     this.open=ease(stroke)
-     if(run){
+     // Rack demand varies even at light load. Trim between partial openings
+     // and reserve the seated position for the full-demand setting.
+     const trim=.56+.29*Math.sin(2*Math.PI*elapsed/cycle+.55)
+     this.open=ease(stroke)*trim
+     if(run&&!instant){
        const fraction=(before+this.open)*.5
        this.travel+=dt*fullSpeed*fraction
        this.rack+=dt*(.36-.256*fraction)
@@ -41,7 +47,7 @@ export function bypassDrive(){
 export function bypass(){
  const {root,mesh,block,shaft,drum,section,face}=kit()
  const pi=Math.PI,mid=-.418,bore=.463
- const blue=0x247eae,ink=0x182f41,gun=0x354d60,alloy=0x8196a7,steel=0xb6c9d4,
+ const blue=0x247eae,hot=0xd16a41,ink=0x182f41,gun=0x354d60,alloy=0x8196a7,steel=0xb6c9d4,
        bright=0xe1e9ed,navy=0x21628b,orange=0xdd903c,gold=0xf1b552,bronze=0xb97c36
  const discRoot=new T.Group()
  root.add(discRoot)
@@ -62,8 +68,11 @@ export function bypass(){
  for(const s of [-1,1]){
    const id=s<0?'inlet':'outlet'
    const wall=(a,b,r,c,cut,inner=bore)=>spool(id,s<0?-b:a,s<0?-a:b,r,inner,c,cut)
-   const tint=s<0?0x247eae:0xd16a41
+   const tint=s<0?blue:hot
    wall(.483,1.734,.544,tint,steel)
+   // Keep each header's color all the way to the disc at every opening.
+   const side=face(id,[[bore,s<0?-1.731:0],[bore,s<0?0:1.731]],tint,-.165,.02).m
+   side.rotation.z=-pi/2;side.position.y=mid
    wall(.459,.746,.619,alloy,bright,.539)
    wall(.46,.53,.731,gun,alloy,.61)
    wall(.264,.464,.838,alloy,bright)
@@ -80,14 +89,6 @@ export function bypass(){
  spool('disc',-.242,.242,.675,.512,navy,0x6d9fb4)
  spool('disc',-.24,.24,.524,bore,ink,0x324754,0x192c36)
  spool('disc',-.134,.134,.702,.669,navy,0x487e9b)
- // Dim stagnant fluid on the return side. Keep the pipe colors fixed.
- const fluid=[],supplyTint=new T.Color(blue)
- for(const s of [-1,1]){
-   const id=s<0?'inlet':'outlet'
-   const side=face(id,[[bore,s<0?-1.731:0],[bore,s<0?0:1.731]],s<0?0x316d8f:0x687f8d,-.165,.02).m
-   side.rotation.z=-pi/2;side.position.y=mid
-   fluid.push({color:side.material.color,idle:side.material.color.clone()})
- }
  // Valve neck, lower trunnion and stem bushings.
  drum('stem',mid-.691,.145,.132,navy)
  drum('stem',mid-.765,.135,.036,alloy)
@@ -130,8 +131,8 @@ export function bypass(){
  turn(drum('drive',1.324,.202,.053,ink,44))
  turn(block('drive',[0,1.356,0],[.045,.019,.359],gold,.008))
  turn(drum('drive',1.328,.028,.048,gold,10,0,.197))
- // Show the near-side stream through the widening gap. The path rises in
- // front of the leading rim, then settles back inside the discharge pipe.
+ // Split the stream around the two edges of the butterfly disc. The back
+ // stream disappears behind the blade, the front passes over the near edge.
  const arrow=new T.Shape([[-.05,.073],[.052,0],[-.05,-.073],[-.05,-.031],[-.007,0],[-.05,.031]].map(p=>new T.Vector2(...p)))
  const arrows=[],g=new T.ExtrudeGeometry(arrow,{depth:.008,bevelEnabled:false})
  for(const side of [-1,1])for(let i=0;i<8;i++){
@@ -145,11 +146,11 @@ export function bypass(){
    const angle=open*pi*.5,phase=travel*passesPerMetre
    discRoot.rotation.y=angle
    for(let i=0;i<lamps.length;i++)lamps[i].material.color.lerpColors(off,on,ease(open*lamps.length-i))
-   const strength=ease((open-.08)/.69)
-   for(const {color,idle} of fluid)color.lerpColors(idle,supplyTint,open)
+   const strength=ease((open-.045)/.24)*(.76+.24*open)
    for(const {m,border,y,offset} of arrows){
      const u=(offset+phase)%1,x=(u-.5)*3.34
-     const z=.078+(.072+.289*Math.cos(angle))*(1-ease((Math.abs(x)-.48)/.565))
+     const edge=1-ease((Math.abs(x)-.45)/.57)
+     const z=.04+edge*(y>0?.09+.306*Math.cos(angle):-.163)
      m.position.set(x,mid+y,z)
      m.visible=strength>.001
      m.scale.setScalar(Math.max(.0001,strength*ease(Math.min(u,1-u)*29)))
@@ -158,5 +159,5 @@ export function bypass(){
    }
  }
  update(0)
- return {root,span:4.02,yaw:-.381,el:.18,period,update}
+ return {root,span:4.02,yaw:-.23,el:.225,period,update}
 }
