@@ -470,6 +470,8 @@ p{color:#364f5e;font-size:1rem;line-height:1.5;text-wrap:pretty}
 /* Commissioning guide */
 body.training main{visibility:hidden;pointer-events:none}
 #cxResume{position:absolute;z-index:4;right:20px;top:20px;padding:10px 17px;color:white;background:#075f5c;font-weight:700;box-shadow:var(--lift)}
+#cxResume svg{width:18px;height:18px;stroke-width:2.2;color:#aeefe6}
+#cxResume:hover{background:#084f50}
 #panel:not([hidden])~#cxResume,#menu:not([hidden])~#cxResume{display:none}
 #cx{
  --navy:#102f44;--bluegrey:#526c7c;--accent:#006f67;--edge:#d8e4e9;--soft:#e9f5f3;
@@ -488,6 +490,8 @@ body.training main{visibility:hidden;pointer-events:none}
 #cx .cxBrand svg{width:36px;height:36px}
 #cx .cxModes,#cx .cxChoice{background:#edf3f5;padding:4px;gap:3px;border-radius:12px}
 #cx .cxModes button{padding:6px 19px;min-height:34px;color:#516878}
+#cx .cxModes .isActive{gap:5px;white-space:nowrap}
+#cx .cxModes .isActive svg{width:15px;height:15px;stroke-width:2.4}
 #cx .cxModes .isActive,#cx .cxChoice [aria-pressed=true]{color:#00645e;background:white;box-shadow:0 1px 4px #16364925}
 #cx .cxSettings{justify-content:flex-end;gap:8px}
 #cx .cxSettings button,#cx .cxRail button{color:#435d70;font-size:14px}
@@ -1103,6 +1107,11 @@ body.training main{visibility:hidden;pointer-events:none}
 @media(max-width:760px),(max-width:960px) and (max-height:540px){
  #cxResume{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));min-height:44px;padding:8px 12px}
 }
-@media(max-width:365px) and (orientation:portrait){
+/* Keep the path switch clear of the upper-right equipment markers. */
+@media(max-width:760px){
  #cxResume{left:max(8px,env(safe-area-inset-left));right:auto}
+}
+@media(orientation:landscape) and (max-width:760px){
+ #cxResume{font-size:13px;max-width:148px;text-align:left}
+ #cxResume svg{flex:none}
 }

@@ -49,7 +49,7 @@ export function commissioning(resizeEquipment){
  let checking=false,expanded=false
  root.innerHTML=`<div class="cxTop">
  <div class="cxBrand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#123b51" stroke="none" d="M18 1 33 9.5V26L18 35 3 26V9.5Z"/><path stroke="#68e4d3" stroke-width="3" d="m10 14 8-4.5 8 4.5-8 4.5-8-4.5Zm0 6 8 4.5 8-4.5"/></svg>TCS Explorer</div>
- <div class="cxModes">${action('equipment','Equipment')}${action('guide','Commissioning','isActive')}</div>
+ <div class="cxModes">${action('equipment','Equipment')}${action('guide','Commissioning path'+icon('down'),'isActive','aria-haspopup="dialog"')}</div>
  <div class="cxSettings">${action('refs',icon('refs')+'<span>References</span>','','aria-label="References"')}</div></div>
  <div class="cxWork">
  <div class="cxScene"><div class="cxFullTitle"></div><div class="cxHead"></div>
