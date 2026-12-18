@@ -7,6 +7,8 @@ import {makeView} from './cxView.js'
 import {defaults,solve,testTrace,hydroWindow,hydroRamp,hydroHoldEnd,hydroLeakStart,finalHydroTime} from './cxMath.js'
 
 const glyph={
+ expand:'M4 10V4h6m4 0h6v6m0 4v6h-6M4 14v6h6M4 4l6 6m4 4 6 6',
+ shrink:'M10 4v6H4m10 10v-6h6M4 4l6 6m4 4 6 6',
  insight:'M8.5 16c0-3.4-3.5-3.6-3.5-8a7 7 0 0 1 14 0c0 4.4-3.5 4.6-3.5 8zM9.5 19h5M11 22h2M10 9l2 2 2-2M12 11v5',
  trace:'M2 12h5l3-8 4 16 3-8h5',
  checklist:'M9 5h10a2 2 0 0 1 2 2v13H5V9M3 5l2 2 4-5M9 12h8M9 16h6',
@@ -43,24 +45,85 @@ export function commissioning(resizeEquipment){
  const root=document.getElementById('cx'),resume=document.getElementById('cxResume'),main=document.querySelector('main')
  const q=x=>root.querySelector(x)
  let state=fresh(1),beforeImpact=false
+ const phone=matchMedia('(max-width:760px), (max-width:960px) and (max-height:540px), (pointer:coarse) and (orientation:landscape) and (max-height:540px)')
+ let checking=false,expanded=false
  root.innerHTML=`<div class="cxTop">
  <div class="cxBrand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#123b51" stroke="none" d="M18 1 33 9.5V26L18 35 3 26V9.5Z"/><path stroke="#68e4d3" stroke-width="3" d="m10 14 8-4.5 8 4.5-8 4.5-8-4.5Zm0 6 8 4.5 8-4.5"/></svg>TCS Explorer</div>
  <div class="cxModes">${action('equipment','Equipment')}${action('guide','Commissioning','isActive')}</div>
  <div class="cxSettings">${action('refs',icon('refs')+'<span>References</span>','','aria-label="References"')}</div></div>
  <div class="cxWork">
- <div class="cxScene"><div class="cxHead"></div>
+ <div class="cxScene"><div class="cxFullTitle"></div><div class="cxHead"></div>
  <div class="cxStage" role="group" aria-label="3D demonstration"><div class="cxShadow"></div><canvas></canvas><div class="cxTags"></div></div>
- <div class="cxLegend" role="group" aria-label="Zoom to a component"></div><div class="cxTools">${tool('motion','pause','Pause animation')}<i></i>${tool('out','minus','Zoom out')}${tool('in','plus','Zoom in')}${tool('fit','fit','Fit to view')}<i></i>${tool('tags','tags','Toggle numbered markers')}</div>
+ <div class="cxLegend" role="group" aria-label="Zoom to a component"></div><div class="cxTools">${tool('motion','pause','Pause animation')}<i></i>${tool('out','minus','Zoom out')}${tool('in','plus','Zoom in')}${tool('fit','fit','Fit to view')}<i></i>${tool('tags','tags','Toggle numbered markers')}${tool('expand','expand','Expand model')}</div>
  </div>
- <aside class="cxAside"><div class="cxRail"><span></span>${action('stages',icon('list')+'All stages')}</div><div class="cxRead"></div></aside>
+ <aside class="cxAside">
+ <div class="cxPhoneTabs" role="group" aria-label="Stage details">
+ ${action('overview',icon('refs')+'Overview')}
+ ${action('verify',icon('checklist')+'Verify','','aria-label="What to verify"')}
+ ${action('risks',icon('pulse')+'Tie-in risks','','aria-label="See risks after tie-in"')}
+ </div>
+ <div class="cxRail"><span></span>${action('stages',icon('list')+'All stages')}</div><div class="cxRead"></div></aside>
  </div>
  <div class="cxFooter">${action('prev',icon('left')+'Previous','navButton')}
  <div role="navigation" class="cxSequence" aria-label="Walkthrough phases">${sequence}</div>
- ${action('stages','','cxCompact')}${action('next','Next stage'+icon('right'),'navButton solid')}</div>
+ ${action('stages','','cxCompact')}${action('stages',icon('list')+'All stages','cxPhoneList','aria-haspopup="dialog"')}${action('next','Next stage'+icon('right'),'navButton solid')}</div>
  <dialog class="cxModal" aria-labelledby="cxModalTitle"></dialog>`
  const read=q('.cxRead'),dialog=q('dialog'),stage=q('.cxStage')
  const view=makeView(stage,onTick)
  const btn=id=>q('[data-cx="'+id+'"]')
+ // The mobile layout uses the existing cue, choices and verification text.
+ // Only move controls at layout changes so camera and playback are uninterrupted.
+ const scene=q('.cxScene'),head=q('.cxHead')
+ function setExpanded(value){
+  expanded=value&&phone.matches
+  root.classList.toggle('cxFull',expanded)
+  const b=btn('expand')
+  b.title=expanded?'Return to stage details':'Expand model'
+  b.setAttribute('aria-label',b.title)
+  b.setAttribute('aria-pressed',String(expanded))
+  b.innerHTML=icon(expanded?'shrink':'expand')
+ }
+ function arrange(){
+  const small=phone.matches
+  root.classList.toggle('cxPhone',small)
+  if(!small&&expanded)setExpanded(false)
+  if(!small)checking=false
+  const pane=state.impact?'risks':checking?'verify':'overview'
+  root.dataset.pane=pane
+  root.style.setProperty('--cxProgress',(100*state.page/stages.length)+'%')
+  const status=q('.cxNow'),condition=q('.cxScenario')
+  const detail=read.querySelector('details')
+  if(small){
+   for(const b of q('.cxPhoneTabs').children)b.setAttribute('aria-pressed',String(b.dataset.cx===pane))
+   btn('risks').hidden=!riskFor(state)
+   if(detail)detail.open=checking
+   if(status)head.append(status)
+   if(condition){
+    if(expanded)head.append(condition)
+    else read.querySelector('h1').after(condition)
+   }
+   q('.cxFullTitle').textContent=read.querySelector('h1').textContent
+   btn('prev').setAttribute('aria-label','Previous stage')
+  }else{
+   if(status&&status.parentElement!==read)read.querySelector('.cxNote').after(status)
+   if(condition&&condition.parentElement!==head)head.append(condition)
+   btn('prev').removeAttribute('aria-label')
+  }
+  scene.classList.toggle('cxHasCue',!!status)
+  if(small)requestAnimationFrame(scrollHint)
+ }
+ function scrollHint(){
+  if(!phone.matches)return
+  read.parentElement.classList.toggle('moreBelow',read.scrollHeight-read.clientHeight-read.scrollTop>4)
+ }
+ read.addEventListener('scroll',scrollHint,{passive:true})
+ new ResizeObserver(scrollHint).observe(read)
+ phone.addEventListener('change',()=>{
+  const detail=read.querySelector('details')
+  if(detail)detail.open=false
+  arrange();read.scrollTop=0
+ })
+ if(phone.matches)setExpanded(false)
  function motion(){
   const b=btn('motion')
   b.title=view.running?'Pause animation':'Play animation'
@@ -151,8 +214,10 @@ export function commissioning(resizeEquipment){
   const current=stages[s.page-1],risk=riskFor(s)
   const name=s.impact?partName(risk.shots[0]):s.step===15?'Drying the pod':current.subject
   const canCompare=s.impact&&[4,5].includes(s.step)
-  q('.cxHead').innerHTML=`<div class="cxSubject"><b></b>${name}</div>`+
+  // A condition button can live in the phone reading panel until the next sync.
+  head.innerHTML=`<div class="cxSubject"><b></b>${name}</div>`+
     (canCompare||!s.impact&&current.defect&&!s.whole?choice('condition',[['good',s.impact?'Clean':'As planned'],['fault',s.impact?s.step===5?'Oil film':'Debris':current.defect]],s.fault?'fault':'good'):'')
+  head.querySelector('.cxChoice')?.classList.add('cxScenario')
   q('.cxRail span').textContent=s.impact?'After tie-in':current.phase
   const title=s.impact?risk.title:current.title
   stage.setAttribute('aria-label',title+' · '+name+'. Drag to rotate, scroll to zoom.')
@@ -174,6 +239,7 @@ export function commissioning(resizeEquipment){
   const scroll=read.scrollTop,open=Array.from(read.querySelectorAll('details[open] summary'),x=>x.textContent)
   read.innerHTML=intro+status+riskButton+tail
   if(scroll>0)for(const el of read.querySelectorAll('details'))if(open.includes(el.querySelector('summary').textContent))el.open=true
+  arrange()
   read.scrollTop=scroll
   root.querySelectorAll('.cxSection').forEach(el=>{
    const active=s.page>=+el.dataset.start&&s.page<=+el.dataset.end
@@ -246,14 +312,18 @@ export function commissioning(resizeEquipment){
    `<p>External references require internet access. The models and examples work offline.</p>`
   dialog.innerHTML=`<div class="cxDialogTitle"><h2 id="cxModalTitle">${title}</h2>${tool('close','close','Close')}</div><div class="cxDialogBody">${content}</div>`
   dialog.showModal()
-  if(kind==='stages')q('.cxStageLink.selected').scrollIntoView({block:'nearest'})
+  if(kind==='stages'){
+   const current=q('.cxStageLink.selected')
+   current.setAttribute('aria-current','step')
+   current.scrollIntoView({block:phone.matches?'center':'nearest'})
+  }
  }
  function go(n){
   if(n<1||n>stages.length)return
   dialog.close()
-  state=fresh(n)
+  checking=false;state=fresh(n)
   read.scrollTop=0;show()
-  read.querySelector('h1').focus({preventScroll:true})
+  if(!expanded)read.querySelector('h1').focus({preventScroll:true})
  }
  function changeMode(training){
   document.body.classList.toggle('training',training)
@@ -264,7 +334,7 @@ export function commissioning(resizeEquipment){
  }
  resume.onclick=()=>changeMode(true)
  function back(){
-  state.impact=false;state.fault=beforeImpact
+  checking=false;state.impact=false;state.fault=beforeImpact
   read.scrollTop=0;show()
  }
  function handle(id){
@@ -272,6 +342,21 @@ export function commissioning(resizeEquipment){
   if(key==='go'){go(+part);return}
   if(['refs','stages'].includes(id)){modal(id);return}
   if(id==='close'){dialog.close();return}
+  if(id==='expand'){
+   setExpanded(!expanded);arrange()
+   return
+  }
+  if(id==='overview'||id==='verify'||id==='risks'){
+   if(id==='risks'){
+    if(!s.impact)handle('impact')
+   }else{
+    if(s.impact)back()
+    checking=id==='verify'
+    arrange()
+   }
+   read.scrollTop=0
+   return
+  }
   if(id==='prev'||id==='next'){
    if(s.impact){back();return}
    go(id==='prev'?s.page-1:s.page%stages.length+1);return
@@ -282,7 +367,7 @@ export function commissioning(resizeEquipment){
   if(id==='in'||id==='out'){view.magnify(id==='in'?1.2:1/1.2);return}
   if(id==='fit'){view.reset();return}
   if(id==='tags'){btn('tags').setAttribute('aria-pressed',view.labels());return}
-  if(id==='impact'&&riskFor(s)){beforeImpact=s.fault;s.impact=true;s.fault=true;read.scrollTop=0;show();return}
+  if(id==='impact'&&riskFor(s)){checking=false;beforeImpact=s.fault;s.impact=true;s.fault=true;read.scrollTop=0;show();return}
   if(id==='backGuide'){back();return}
   if(key==='condition'){
    s.fault=part==='fault'
@@ -308,6 +393,7 @@ export function commissioning(resizeEquipment){
  }
  document.addEventListener('keydown',e=>{
   if(root.hidden||dialog.open||e.ctrlKey||e.metaKey||e.altKey||['SELECT','INPUT'].includes(e.target.tagName))return
+  if(expanded&&e.key==='Escape'){e.preventDefault();handle('expand');return}
   const id={ArrowRight:'next',ArrowLeft:'prev','+':'in','=':'in','-':'out',Escape:state.impact?'backGuide':'fit',' ':'motion'}[e.key]
   if(!id||e.key===' '&&e.target.closest('button,summary'))return
   e.preventDefault();handle(id)

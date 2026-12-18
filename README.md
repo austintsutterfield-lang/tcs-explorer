@@ -1,5 +1,9 @@
 # TCS Explorer · Commissioning walkthrough
 
+**[Open the commissioning walkthrough](https://austintsutterfield-lang.github.io/tcs-explorer/commissioning/)**
+
+On a phone, use **Overview** and **Verify** below the model, or open **Tie-in risks** where available. Expand the model to use the full screen. Pinch to zoom and drag to rotate. Tap the same control to return to the walkthrough.
+
 Open the standalone [training file](downloads/TCS-Commissioning.html) in a browser after downloading it, or serve the source from `dist/`. This branch opens in **Commissioning**. Select **Equipment** for the original interactive TCS model and **Commissioning** to return to the same stage.
 
 The 16-stage walkthrough follows one two-CDU pod from factory testing through load bank testing. The 3D demonstrations loop automatically. Pause or resume with the playback control. With reduced motion enabled, select **Play animation** to start. Drag to orbit, choose a component below the model to zoom in, or toggle the optional numbered markers. The phase strip and **All stages** menu jump to individual stages.
