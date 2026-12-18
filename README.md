@@ -4,6 +4,8 @@ An interactive 3D model of a technology cooling system. Follow coolant from two 
 
 **[Open the interactive 3D model](https://austintsutterfield-lang.github.io/tcs-explorer/)**
 
+**[Open the commissioning walkthrough](https://austintsutterfield-lang.github.io/tcs-explorer/commissioning/)**
+
 Select **+** to see what a component does and why it matters. Select **Look inside** or press **+** again to open it. Try an IT rack, open a cold plate, then choose **Heat path** to separate the layers.
 
 Inside either CDU, select a pump, strainer, heat exchanger, control panel or variable frequency drive. On the drive, compare the amber three-phase input with the blue motor output as the green speed request changes.
