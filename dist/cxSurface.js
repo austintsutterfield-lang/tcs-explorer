@@ -79,39 +79,44 @@ export function surface(s){
    // The free-iron sites are isolated points. Oxide also develops naturally
    // on clean steel. Teal marks the magnified film in the treated example.
    if(pass&&!missed){
-     const coat=lathe(node,[[-h,R-.002],[-h,R-.061],[h,R-.061],[h,R-.002]],0x29b7aa,a,b)
-     const edge=lathe(node,[[h+.001,R-.002],[h+.001,R-.061]],0x8bf4de,a,b)
-     const rims=[a,b].map(theta=>{
-       const m=add(new T.BoxGeometry(h*2,.064,.01),teal,polar(0,R-.032,theta),node)
-       m.rotation.x=theta
-       return m
-     })
-     animate.push(t=>{
-       const u=.045+.955*smooth((t+.6)/6)
-       for(const m of [coat,...rims]){m.scale.x=u;m.position.x=h*(u-1)}
-       edge.position.x=2*h*(u-1)
-     })
+     lathe(node,[[-h,R-.002],[-h,R-.061],[h,R-.061],[h,R-.002]],0x29b7aa,a,b)
+     lathe(node,[[h+.001,R-.002],[h+.001,R-.061]],0x8bf4de,a,b)
+     for(const theta of [a,b]){
+       add(new T.BoxGeometry(h*2,.064,.01),teal,polar(0,R-.032,theta),node).rotation.x=theta
+     }
    }
    // Build an irregular curved deposit directly on the bore. Nested rings
    // transition from the edge stain to the affected area and dark centre.
    function patch(x0,ang,rx,ry,seed,stain){
      const colors=(stain?[0xb98460,0xca6427,0x923116,0x562518,0x2a1d19]:[0xe9a02e,0xc07b22,0xd78d29,0xbb7420,0xe2a233]).map(c=>new T.Color(c))
-     const pos=[],idx=[],pigment=[],n=stain?108:48,steps=stain?20:6
+     // Sort the oxide cells once by the advance of the corrosion front.
+     // Revealing fixed cells keeps early pits anchored to the curved steel.
+     const satellite=stain&&rx<.09
+     const pos=[],idx=[],pigment=[],cells=[],n=stain?(satellite?24:96):48,steps=stain?(satellite?6:22):6
      for(let i=0;i<=steps;i++){
        const f=1-i/steps
        for(let k=0;k<n;k++){
          const th=k*tau/n,j=i*n+k,l=i*n+(k+1)%n
          const noise=(Math.sin(k*12.9898+i*78.233+seed*4.13)*43758.5453+43759)%1
          const shape=1+.18*Math.cos(th*2+seed)+.12*Math.cos(th*5-seed)+.08*Math.sin(th*9+seed*3)
-         const u=f*shape*(stain?.94+.067*Math.sin(th*15+seed)+.058*Math.sin(th*31+seed*3):.97+.025*Math.cos(th*17+seed))
+         const u=f*shape*(stain?.96+.054*Math.sin(th*15+seed)+.043*Math.sin(th*31+seed*3):.97+.025*Math.cos(th*17+seed))
          const r=R-.009-(stain?.004*noise:.035*Math.sin((1-f)*pi*.64))
          const [X,Y,Z]=polar(u*rx*Math.cos(th),r,u*ry*Math.sin(th)/R)
          pos.push(X,Y+R,Z)
          const t=clamp(1-f+(stain?.77:.06)*(noise-.5))*4,step=Math.floor(t)
          const color=colors[step].clone().lerp(colors[Math.min(step+1,4)],t-step).multiplyScalar(stain?.28+noise:.9+.17*noise)
          pigment.push(...color.toArray())
-         if(i)idx.push(j-n,l-n,j,j,l-n,l)
+         if(i&&stain){
+           const distance=f+1/steps
+           const spread=.26*Math.sin(th*3+seed)+.14*Math.cos(th*7-seed)+.21*(noise-.5)
+           const at=distance*(1+(1-distance)*spread)+.055*noise
+           cells.push({at,j,l})
+         }else if(i)idx.push(j-n,l-n,j,j,l-n,l)
        }
+     }
+     if(stain){
+       cells.sort((a,b)=>a.at-b.at)
+       for(const {j,l} of cells)idx.push(j-n,l-n,j,j,l-n,l)
      }
      const g=new T.BufferGeometry()
      g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
@@ -121,22 +126,48 @@ export function surface(s){
      m.rotation.x=ang
      return m
    }
-   const chip=new T.IcosahedronGeometry(1,0)
-   const drop=new T.SphereGeometry(1,9,7)
+   const chip=!pass&&new T.IcosahedronGeometry(1,0)
+   const drop=!pass&&new T.SphereGeometry(1,9,7)
    const areas=[[-.65,.96,.35],[-.38,.08,.24],[.03,1.64,.31],[.22,.41,.45],[.59,1.31,.23],[.69,-.19,.17],[-.62,1.83,.13],[-.14,.93,.12]]
-   for(const [j,[u,angle,w]] of areas.entries()){
+   if(pass&&missed){
+     // The times and footprints are enlarged for a six-second comparison.
+     // Localized spots emerge first, followed by smaller nearby blooms.
+     function rust(x,angle,radius,seed,start,end){
+       const m=patch(x,angle,radius,radius*.84,seed,true)
+       const g=m.geometry
+       animate.push(t=>{
+         const f=smooth((t-start)/(end-start))
+         const count=6*Math.floor(g.index.count*f/6)
+         g.setDrawRange(0,count)
+         m.visible=count>0
+       })
+     }
+     for(const [j,[u,angle,w]] of areas.entries()){
+       const x0=u*h,r=w*(s.compare?.95:1),start=.10+(j*1.13)%1.38
+       rust(x0,angle,r,j,start,3.84+(j*.47)%.95)
+       for(let k=0;k<5;k++){
+         const seed=5*j+k+11,th=seed*2.39996
+         const x=x0+r*(1.12+.16*Math.sin(seed))*Math.cos(th)
+         const a0=angle+r*.89*Math.sin(th)/R
+         if(Math.abs(x)>h-.07||a0<a+.08||a0>b-.08)continue
+         rust(x,a0,Math.min(.076,r*(.12+.076*Math.cos(7*seed))),seed,
+              start+1.04+k*.15,4.17+(seed*.384)%.63)
+       }
+     }
+   }
+   if(!pass)for(const [j,[u,angle,w]] of areas.entries()){
      const x0=u*h, radius=w*(s.compare?.8:1)
-     const residue=pass&&!missed?null:patch(x0,angle,radius*(pass?1:1.26),radius*(pass?.8:.66),j,pass)
-     const when=pass?(u+1)*2.15:(u+1)*2.52
-     if(residue)animate.push(t=>{
-       const size=missed?(pass?.18+.82*smooth((t-j*.15)/4):1):1-smooth((t-when)/1.24)
+     const residue=patch(x0,angle,radius*1.26,radius*.66,j,false)
+     const when=(u+1)*2.52
+     animate.push(t=>{
+       const size=missed?1:1-smooth((t-when)/1.24)
        residue.scale.set(size,1,size);residue.visible=size>.015
      })
      for(let k=0;k<6;k++){
-       const i=j*6+k, iron=pass||i%3===0
+       const i=j*6+k, iron=i%3===0
        const xx=x0+Math.cos(i*4.7)*radius*.89,aa=angle+.6*radius*Math.sin(i*2.8)
        const m=add(iron?chip:drop,iron?i%2?0x263b47:0x6a4733:0xea951f,polar(xx,R-.026,aa),node)
-       const scale=(pass?.7:1)*(.024+.034*((i*.619)%1))
+       const scale=.024+.034*((i*.619)%1)
        animate.push(t=>{
          const f=missed?0:smooth((t-when-.1*k)/1.75)
          const size=scale*(1-smooth((f-.51)/.49))
@@ -184,7 +215,7 @@ export function surface(s){
    if(s.compare){section(-1.78,1.35,false);section(1.78,1.35,true)}
    else section(0,2.41,!!s.fault)
  }
- function update(t){for(const fn of animate)fn(s.step===7?12:t)}
+ function update(t){for(const fn of animate)fn(t)}
  update(0)
  return {group,view,labels,update}
 }

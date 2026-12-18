@@ -153,16 +153,16 @@ export function fillRig(s){
  X(1.566,.72,pz,.064,.088,silver,12)
 
  const flow=hoseArrows(group,[intake,out].map((curve,i)=>({
-  curve,r:i?.046:.048,count:i?2:3,speed:.4,active:t=>t<5.2
+  curve,r:i?.046:.048,count:i?2:3,speed:.4,active:t=>t>0&&t<5.2
  })))
  function update(t){
   // Relative level only. One demonstration does not imply a system volume.
-  const draw=T.MathUtils.smoothstep(t,0,5.2)
+  const draw=T.MathUtils.smoothstep(t,0,5.2)*(1-T.MathUtils.smoothstep(t,6.15,8.65))
   const level=.971-.641*draw
   liquid.scale.y=level
   liquid.position.y=.234+level/2
   surface.position.y=.232+level
-  indicator.material.color.setHex(t<5.2?0x54f6ce:0x5b6e77)
+  indicator.material.color.setHex(t>0&&t<5.2?0x54f6ce:0x5b6e77)
   flow(t)
  }
  update(0)

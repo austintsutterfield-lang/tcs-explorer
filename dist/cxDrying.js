@@ -7,9 +7,8 @@ import {serviceRoute} from './cxHoses.js'
 const V=a=>new T.Vector3(...a)
 const steel=0xb3c3cc,white=0xe3edf0,navy=0x1d3849,ink=0x102836
 const teal=0x068b84,blue=0x166f9c,bright=0x23c9d4,amber=0xc78537
-const ease=(t,a,b)=>T.MathUtils.smoothstep(t,a,b)
 export function dryingKit(inlet,outlet){
- const group=new T.Group(),cart=new T.Group(),paths=[],mats=new Map(),caps=[]
+ const group=new T.Group(),cart=new T.Group(),paths=[],mats=new Map()
  group.add(cart)
  const cube=new T.BoxGeometry(),rod=new T.CylinderGeometry(1,1,1,24)
  function put(geometry,color,xyz,parent=cart){
@@ -76,28 +75,9 @@ export function dryingKit(inlet,outlet){
   const [u,h,d]=P
   cyl('z',[u,h,d-.04],.107,.117,steel)
   cyl('z',[u,h,d-.127],.083,.07,c)
-  const cap=new T.Group()
-  cap.position.set(...P)
-  group.add(cap);caps.push(cap)
-  for(const [offset,r,len,shade] of [[-.027,.161,.055,0xadbdc6],[-.089,.145,.082,0x067c77],[-.135,.118,.02,0x124752]]){
-   cyl('z',[0,0,offset],r,len,shade,cap)
-  }
  }
- const fade=[...new Set(cart.children.map(o=>o.material))]
- const update=t=>{
-  const opacity=1-ease(t,8.85,9.45)
-  cart.visible=opacity>.001
-  for(const m of fade){
-   m.transparent=opacity<1;m.opacity=opacity;m.depthWrite=opacity===1
-  }
-  lamp.material.color.set(t>=2&&t<8?0x32ecbd:0x587985)
-  const f=ease(t,9.4,10.25)
-  for(const [i,cap] of caps.entries()){
-   cap.visible=f>0
-   cap.scale.setScalar(ease(f,0,.24))
-   cap.position.z=(i?outlet:inlet)[2]-.5*(1-f)
-  }
- }
+ // Both hoses remain connected for the entire dry-gas demonstration.
+ const update=t=>{lamp.material.color.set(t>=2&&t<8?0x32ecbd:0x587985)}
  update(0)
  return {group,paths,labels:[['Purge inlet',...inlet],['Exhaust',...outlet]],update}
 }

@@ -1,6 +1,9 @@
 import * as T from './three.js'
 import {hydro} from './cxHydro.js'
 import {pod} from './cxPod.js'
+import {ventDetail} from './cxVent.js'
+import {airPlate} from './cxAirPlate.js'
+import {dryFrame,drySeconds,fillFrame,fillSeconds} from './cxFocusTour.js'
 import {dryDetail} from './cxDryDetail.js'
 import {flushTour,flushFrame,tourSeconds,shots,shotTimes} from './cxFlushTour.js'
 import {orientFlow} from './cxArrows.js'
@@ -21,23 +24,31 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 // restarts playback, changes the selected stage, or changes the test case.
 function cutaways(s){
  if(!s.impact){
-  if(s.step!==7||s.compare)return null
+  if(s.step!==7)return null
   return {models:[pod(s),surface({...s,compare:true})],part:0,second:9,duration:15}
  }
  const {shots:examples}=riskFor(s)
  const models=examples.map(({part})=>{
-  if(part==='leak')return leakRisk(s)
+  if(['shopWeld','branchWeld','riserWeld'].includes(part))return leakRisk(s)
   if(part==='air')return airRisk(s)
-  if(part==='coolant')return {...glycol(s),sideBySide:true}
+  if(part==='airPlate')return airPlate(s)
   if(part==='bypass'){
    const b=bypass()
    return {group:b.root,view:[-.37,.21,1],labels:[['Supply',-1.25,-.4,.05],['Open disc',0,-.4,.08],['Return',1.25,-.4,.05]],
      update:t=>b.update(t,null,null,{open:1,travel:t*3/(1.1615*shotSeconds)})}
   }
-  return impact({impact:part,fault:s.fault,contaminant:s.step===5?'oil':'debris'})
+  const oil=part==='oilyPlate'||part==='oilyExchanger'
+  return impact({impact:oil?part==='oilyPlate'?'plate':'exchanger':part,fault:s.fault,contaminant:oil?'oil':'debris'})
  })
  return {models,part:0,second:shotSeconds,duration:models.length*shotSeconds,
-  cyclic:examples.length===1&&['air','bypass'].includes(examples[0].part)}
+  cyclic:examples.length===1&&examples[0].part==='bypass'}
+}
+function cameraTour(s){
+ if(s.impact||s.lineup)return null
+ if(s.step===4)return {...flushTour(s),frame:flushFrame,duration:tourSeconds,keys:true}
+ if(s.step===15)return {models:[pod(s),dryDetail(s)],part:0,frame:dryFrame,duration:drySeconds}
+ if(s.step===11)return {models:[pod(s),ventDetail()],part:0,frame:fillFrame,duration:fillSeconds}
+ return null
 }
 export function makeView(host,onTick){
  const canvas=host.querySelector('canvas'),tags=host.querySelector('.cxTags'),shadow=host.querySelector('.cxShadow')
@@ -99,6 +110,7 @@ export function makeView(host,onTick){
  function select(i){
   entry=0
   selected=i===selected?-1:i
+  if(tour)tour.manual=true
   if(dual&&!running&&!still&&selected!==-1)t=selected<2?4:hydroWindow+4
   const end=selected<0?null:V(...labels[selected].pos)
   tween={start:performance.now(),from:centerAt||end,to:end||centerAt,fromZ:zoom,toZ:end?closeUp:1,fromW:weight,toW:end?1:0}
@@ -147,7 +159,7 @@ export function makeView(host,onTick){
   const layer=document.createElement('canvas')
   layer.width=canvas.width;layer.height=canvas.height
   layer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
-  if(reel)canvas.animate([{opacity:0},{opacity:1}],{duration:550,easing:'ease-in-out'})
+  if(reel||tour&&!tour.keys)canvas.animate([{opacity:0},{opacity:1}],{duration:550,easing:'ease-in-out'})
   layer.getContext('2d').drawImage(canvas,0,0)
   canvas.after(layer);blend=layer
   const anim=layer.animate([{opacity:1},{opacity:0}],{duration:reel?550:390,easing:'ease-in-out',fill:'forwards'})
@@ -159,11 +171,13 @@ export function makeView(host,onTick){
   scene.remove(model.group)
   tour.part=part;tour.manual=false
   model=tour.models[part];scene.add(model.group)
+  closeUp=part===0?3.1:1.8
   reset()
-  for(const [i,b] of Array.from(legend.children).entries())b.setAttribute('aria-pressed',i===part)
+  if(tour.keys)for(const [i,b] of Array.from(legend.children).entries())b.setAttribute('aria-pressed',i===part)
+  else identify(showing)
  }
  function follow(){
-  const f=flushFrame(t)
+  const f=tour.frame(t)
   if(tour.part!==f.part)showShot(f.part,true)
   if(!tour.manual&&!entry){
    if(zoom!==f.zoom||weight!==f.weight)needs=true
@@ -207,9 +221,9 @@ export function makeView(host,onTick){
   tags.replaceChildren();legend.replaceChildren()
   tags.hidden=!showLabels&&!direct;legend.hidden=direct
   legend.classList.toggle('numbered',showLabels)
-  legend.setAttribute('aria-label',tour?'Follow the flush path':'Zoom to a component')
-  if(tour)tourKeys()
-  labels=tour?[]:model.labels.map(([title,...pos],i)=>{
+  legend.setAttribute('aria-label',tour?.keys?'Follow the flush path':'Zoom to a component')
+  if(tour?.keys)tourKeys()
+  labels=tour?.keys?[]:model.labels.map(([title,...pos],i)=>{
     const tag=document.createElement(direct?'span':'button')
     tag.className=direct?'cxSideLabel':'cxPin'
     tags.append(tag)
@@ -254,21 +268,21 @@ export function makeView(host,onTick){
   still=!s.impact&&(s.compare||s.phase==='repair')
   // Recirculation and downstream animations already repeat continuously.
   // Fade finite demonstrations at the seam rather than reversing the work.
-  const lengths={1:13,2:13,5:8,6:18,9:6.6,10:8.2,11:9,12:2*hydroWindow,13:12,14:12,15:12}
-  tour=s.step===4&&!s.impact?flushTour(s):null
-  host.parentElement.classList.toggle('cxTour',!!tour)
-  loopDuration=reel?reel.duration:still?0:tour?tourSeconds:s.lineup?6.8:lengths[step]||0
+  const lengths={1:13,2:13,5:8,6:18,9:6.6,10:8.2,12:2*hydroWindow,13:12,14:12}
+  tour=cameraTour(s)
+  host.parentElement.classList.toggle('cxTour',!!tour?.keys)
+  loopDuration=reel?reel.duration:still?0:tour?tour.duration:s.lineup?6.8:lengths[step]||0
   fadeLoop=loopDuration>0&&!tour&&!reel&&![6,12,14].includes(step)&&!reduced
   canvas.style.opacity='1'
   host.parentElement.classList.toggle('cxStill',still)
   const fullPod=!s.impact&&!tour&&![1,6,7,9,10,12,13].includes(step)&&(![5,15].includes(step)||s.whole)
-  closeUp=s.impact?1.86:s.lineup?3.5:step===14?2.25:step===13?1.85:fullPod?3.1:step===9?1.78:2.1
+  closeUp=tour?3.1:s.impact?1.86:s.lineup?3.5:step===14?2.25:step===13?1.85:fullPod?3.1:step===9?1.78:2.1
   model=reel?reel.models[reel.part]:tour?tour.models[0]:step===13?startup(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
-    step===15&&!s.whole?dryDetail(s):step===7&&s.compare?surface(s):step===5&&!s.whole?surface(s):pod(s)
+    step===5&&!s.whole?surface(s):pod(s)
   scene.add(model.group)
   identify(s)
   if(tour||!keep||az===undefined||selected>=0||tween)reset()
-  const end=tour?0:reel?4.6:dual?s.fault?hydroWindow+8:4:step===15?4.8:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
+  const end=tour?0:reel?(s.step===7?3:4.6):dual?s.fault?hydroWindow+4.8:4:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
   t=resumeShot?resumeShot.time:running?0:end
   model.update(reel?t-reel.part*reel.second:t);resize()
   entry=!reduced&&!keep&&running?performance.now():0
@@ -307,7 +321,7 @@ export function makeView(host,onTick){
   if(needs)frame()
   orientFlow(scene,cam,height)
   renderer.render(scene,cam)
-  dirty=false;onTick(t,reel?.part??0)
+  dirty=false;onTick(t,reel?.part??tour?.part??0)
  }
  requestAnimationFrame(tick)
  function magnify(f){if(tour)tour.manual=true;entry=0;zoom=clamp(zoom*f,.55,3.2);needs=true}
@@ -332,7 +346,7 @@ export function makeView(host,onTick){
    setActive(v){active=v;previous=0;if(active)resize()},
    get running(){return running},toggle(){if(still)return running;running=!running;entry=0;dirty=true;previous=0;return running},
    labels(){
-    if(direct||tour)return showLabels
+    if(direct||tour?.keys)return showLabels
     tags.hidden=showLabels;showLabels=!showLabels;legend.classList.toggle('numbered',showLabels)
     if(selected>=0)reset()
     needs=true;return showLabels

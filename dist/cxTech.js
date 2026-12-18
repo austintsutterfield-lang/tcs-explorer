@@ -1,6 +1,7 @@
 import * as T from './three.js'
 import {build} from './model.js'
 import {connections} from './cxConnections.js'
+import {hydroRamp,hydroHoldEnd} from './cxMath.js'
 import {RoundedBoxGeometry} from './rounded.js'
 
 // Local +X is the technician’s forward direction, +Y is up. Dimensions in m.
@@ -283,18 +284,19 @@ export function hydroTech(s){
   rod(group,[.251,.883,0],[.325,.9,0],.028,gold,.028,8)
   drum(group,.251,.887,.146,.054,.11,gold,12)
   const piston=drum(group,.251,.947,.146,.028,1,silver)
+  const holdEnd=s.step===12?hydroHoldEnd:11
   const brace=V(-.249,1.071,-.18),wrist=V(),pivotV=V(...pivot)
   function update(t){
     // Four complete lever strokes return to the same resting pose.
     // Clamping the local clock parks the other operator and piston.
-    const u=Math.max(0,Math.min(3,t))
-    const lift=.5-.5*Math.cos(u*8*pi/3)
+    const u=Math.max(0,Math.min(hydroRamp,t))
+    const lift=.5-.5*Math.cos(u*8*pi/hydroRamp)
     const swing=.12+.54*lift
     lever.rotation.z=-swing
     const top=.911+.156*Math.tan(swing)
     piston.position.y=(top+.9)/2;piston.scale.y=top-.9
     wrist.set(-.608*Math.cos(swing)-.053,.608*Math.sin(swing)+.028,.01).add(pivotV)
-    pose(brace,wrist,.188+.12*lift-.044*smooth(t-3)*(1-smooth(t-11)))
+    pose(brace,wrist,.188+.12*lift-.044*smooth(t-hydroRamp)*(1-smooth(t-holdEnd)))
     needle.rotation.z=-angle(Math.max(0,Math.min(1,(s.pressure?.(t)??0)*(psi?s.target/full:1))))
   }
   update(0)

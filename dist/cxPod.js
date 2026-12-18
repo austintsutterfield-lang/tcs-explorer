@@ -10,7 +10,7 @@ import {valveMotion} from './cxValves.js'
 import {skid} from './cxSkid.js'
 import {draining as recovering,rinseFlow} from './cxRecovery.js'
 import {hydroTech} from './cxTech.js'
-import {finalHydroTime} from './cxMath.js'
+import {finalHydroTime,hydroWindow,hydroLeakStart} from './cxMath.js'
 
 // Reuse Equipment mode geometry. During commissioning flexible jumpers
 // connect each pair of drops in the empty aisle in place of the IT racks.
@@ -89,7 +89,7 @@ export function pod(s){
   const empty=new T.Color(0xbfcdd4),spent=new T.Color(0xb8803d),rinse=new T.Color(0x2e9ccd),pass=new T.Color(0x008e81)
   // Stagger visible zones to illustrate displacement, not a transient solver.
   ticks.push(t=>{
-   if(step===11)mat.color.copy(empty).lerp(base,clamp((t-progress*4.6)*1.8))
+   if(step===11)mat.color.copy(empty).lerp(base,smooth((t-progress*4.6)*1.8)*(1-smooth((t-6.15)/2.5)))
    else if(step===5)mat.color.copy(base).lerp(spent,clamp((t-progress*2.5)*1.7))
    else if(step===7)mat.color.copy(rinse).lerp(pass,smooth((t-1.3-progress*3.15)/1.4))
    else{
@@ -106,6 +106,12 @@ export function pod(s){
  const sea=new T.Color(0x04ac93),amber=new T.Color(0xf89a32),auto=new T.Color(0x3778c0)
  const joint=connections(dual?{...s,primary:true,both:true}:s)
  group.add(joint.group);ticks.push(joint.update)
+ // The permanent risers fill and reset with their respective headers.
+ if(filling)joint.group.traverse(m=>{
+  if(!m.isMesh)return
+  const c=m.material.color.getHex()
+  if(c===supply||c===hot)fluid(m,c===supply?.11:.89)
+ })
  for(const src of orig()){
   const {id,route}=src.userData
   if(!dual&&id.startsWith('facility'))continue
@@ -319,11 +325,12 @@ export function pod(s){
     focusBox=[[-6.14,0,-6.31],[-1.45,2.37,-4.17]]
    }
   }else if(filling){
-   labels.push(['PG25 tote',...world(rig.tote)],['Fill pump',...world(rig.pump)],['High vents',5.3,5.77,.42])
+   labels.push(['PG25 tote',...world(rig.tote)],['Fill pump',...world(rig.pump)],['High-point vent',5.3,5.64,.42])
    const geo=new T.SphereGeometry(.067,12,8)
    for(const [x,h,z] of [[5.3,5.84,.42],[5.3,5.16,-.42],[-.747,6.38,.42],[-5.16,5.84,-2.02]]){
     for(let i=0;i<4;i++){
      const puff=mesh(geo,0x3caacb)
+     puff.userData.ignoreFit=true
      ticks.push(t=>{
       const f=(t*.78+i/4)%1
       puff.visible=t>.65&&t<5.45
@@ -331,13 +338,6 @@ export function pod(s){
       puff.scale.setScalar(1.08-f)
      })
     }
-   }
-   if(s.fault){
-    for(let j=0;j<7;j++){
-     const air=mesh(geo,0xe78726,V(4.3+j*.115,5.402,.42))
-     ticks.push(t=>{air.visible=t>3;air.scale.setScalar(.94+.21*Math.sin(t*3+j))})
-    }
-    labels[2]=['Trapped air',4.65,5.41,.42]
    }
   }else if(step===3){
    labels.push([s.dosing?'Metering pump':s.sample?'Sample tap':'Flush skid',...world(s.dosing?rig.dose:s.sample?[1.377,.5,.67]:[0,1,0])],['Supply port',...S],['Return port',...R])
@@ -386,7 +386,7 @@ export function pod(s){
     const drip=mesh(geo,0x0274d4)
     ticks.push(t=>{
      const local=testTime(t,false)
-     drip.visible=local>=4&&s.phase==='test'&&(!dual||local<12.95)
+     drip.visible=local>=(dual?hydroLeakStart:4)&&s.phase==='test'&&(!dual||local<hydroWindow-.05)
      const f=(local*1.12+j/5)%1;drip.position.set(q[0],q[1]-1.55*f*f,q[2])
      drip.scale.set(.74,1.3+f,.74)
     })
@@ -413,7 +413,7 @@ export function pod(s){
    const draining=step===6&&recovering(t)
    for(const p of paths){
     const {pts,r,rate,mode,distances,L,count}=p
-    const moving=drying?t>=2&&t<8:mode==='drain'?draining:mode==='fill'?t<5.2:step!==6||rinseFlow(t)
+    const moving=drying?t>=2&&t<8:mode==='drain'?draining:mode==='fill'?t>0&&t<5.2:step!==6||rinseFlow(t)
     if(!moving)continue
     for(let j=0;j<count;j++){
      const d=((t*rate+j*L/count)%L)

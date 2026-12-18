@@ -7,7 +7,7 @@ const pi=Math.PI,tau=2*pi
 const smooth=t=>T.MathUtils.smoothstep(t,0,1)
 const polar=(x,r,a)=>[x,-r*Math.cos(a),-r*Math.sin(a)]
 export function dryDetail(s){
- const group=new T.Group(),view=[-.315,.685,1],ticks=[]
+ const group=new T.Group(),view=[.315,.685,1],ticks=[]
  const h=3.52,start=-.82,end=start+pi
  const labels=[['Dry gas',-2.45,.12,-.12],['Low point',.26,-.97,0],['Stainless pipe',2.4,-.09,-.99]]
  const dark=0x365467,steel=0xa4bbc7,bright=0xe4eef3,teal=0x008780
@@ -46,26 +46,6 @@ export function dryDetail(s){
   ring([[0,1],[0,1.105]],bright,end,start+tau)
   ring([[.068,1.107],[.124,1.107]],teal)
   ring([[.012,1.108],[.02,1.108]],dark)
-  // Storage covers slide over the ferrules only after the dry hold.
-  // Keep the camera on the cutaway even while a cover is approaching.
-  const covers=[
-   ring([[.207,1.235],[.408,1.235],[.408,0],[.477,0],[.477,1.236],[.435,1.279],[.224,1.279],[.207,1.263],[.207,1.235]],0x078c80),
-   ring([[.263,1.28],[.268,1.296],[.34,1.296],[.345,1.28]],dark),
-   ring([[.27,1.299],[.284,1.299]],steel),
-   ring([[.478,1.055],[.492,1.066],[.492,1.09],[.478,1.102]],0x50cbc4),
-   ring([[.478,.753],[.49,.768],[.49,.791],[.478,.809]],0x00756b)
-  ]
-  for(const cap of covers)cap.userData.ignoreFit=true
-  ticks.push(t=>{
-   const opacity=smooth((t-9.4)/.24),gap=.237*(1-smooth((t-9.4)/.85))
-   for(const cap of covers){
-    cap.visible=opacity>0
-    cap.position.x=side*gap
-    cap.material.transparent=opacity<1
-    cap.material.depthWrite=opacity===1
-    cap.material.opacity=opacity
-   }
-  })
  }
  shell([[-h,1],[h,1]],0xb0c5d0)
  shell([[h,1.105],[-h,1.105]],steel)

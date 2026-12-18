@@ -49,20 +49,26 @@ export function solve(p,s) {
   }
 }
 
-// The independent demonstrations run consecutively. Each has three
-// seconds of pumping, eight of hold and two of pressure release.
-export const hydroWindow=13
+// Animation seconds only. The two final tests run consecutively.
+export const hydroRamp=3
+export const hydroHoldEnd=hydroRamp+2
+export const hydroWindow=hydroHoldEnd+2
+export const hydroLeakStart=hydroRamp+.25
 export function finalHydroTime(t,primary){
   return Math.max(0,Math.min(hydroWindow,t-(primary?0:hydroWindow)))
 }
 
-// Synthetic trace. After the ramp, 8 animation seconds represent one hold.
+// Retain the original FAT and initial hydro timing. Only the final tests
+// have a compressed hold followed by release before the other side starts.
 export function testTrace(s,t) {
   if(s.phase==='repair')return 0
-  const v=Math.max(0,Math.min(1,t/3))
+  const final=s.step===12
+  const v=Math.max(0,Math.min(1,t/hydroRamp))
   const leak=s.step!==1&&s.fault&&s.phase==='test'
-  const pressure=v*v*(3-2*v)-(leak?.27*Math.min(1,Math.max(0,(t-4)/7)):0)
-  if(s.step!==12||t<=11)return pressure
-  const u=Math.min(1,(t-11)/2)
+  const lossStart=final?hydroLeakStart:4,holdEnd=final?hydroHoldEnd:11
+  const loss=leak?.27*Math.min(1,Math.max(0,(t-lossStart)/(holdEnd-lossStart))):0
+  const pressure=v*v*(3-2*v)-loss
+  if(!final||t<=holdEnd)return pressure
+  const u=Math.min(1,(t-holdEnd)/(hydroWindow-holdEnd))
   return pressure*(1-u*u*(3-2*u))
 }
