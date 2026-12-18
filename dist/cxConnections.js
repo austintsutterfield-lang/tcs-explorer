@@ -1,4 +1,5 @@
 import * as T from './three.js'
+import {hydroWindow} from './cxMath.js'
 
 // The overhead collectors, cabinets and roof ferrules belong to model.js.
 // The removable section runs from the two upper unions to the roof ferrules.
@@ -275,8 +276,8 @@ function testHighlights(repair){
  function update(t){
   // Return the active circuit to grey before the other one takes colour.
   // In the static repair view, keep the isolated secondary side selected.
-  const phase=repair?9:t%13,first=phase<6.5
-  const blend=smooth(Math.min(Math.abs(phase-6.5),phase+.06,13-phase)/.38)
+  const phase=repair?hydroWindow+4:t%(2*hydroWindow),first=phase<hydroWindow
+  const blend=smooth(Math.min(Math.abs(phase-hydroWindow),phase+.06,2*hydroWindow-phase)/.38)
   for(const [m,{primary,active,base}] of tracks){
    const weight=primary===first?blend:0
    m.color.lerpColors(base,active,weight)

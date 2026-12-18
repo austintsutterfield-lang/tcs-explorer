@@ -8,10 +8,37 @@ import {sampleScene,startup} from './cxTech.js'
 import {glycol} from './cxGlycol.js'
 import {surface} from './cxSurface.js'
 import {impact} from './cxImpact.js'
+import {leakRisk} from './cxLeak.js'
+import {airRisk} from './cxAir.js'
+import {bypass} from './bypass.js'
+import {hydroWindow} from './cxMath.js'
+import {riskFor,shotSeconds} from './cxRisks.js'
 import {software} from './cxFallback.js'
 
 const V=(...p)=>new T.Vector3(...p)
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
+// All models in a risk tour share a clock. Switching examples never
+// restarts playback, changes the selected stage, or changes the test case.
+function cutaways(s){
+ if(!s.impact){
+  if(s.step!==7||s.compare)return null
+  return {models:[pod(s),surface({...s,compare:true})],part:0,second:9,duration:15}
+ }
+ const {shots:examples}=riskFor(s)
+ const models=examples.map(({part})=>{
+  if(part==='leak')return leakRisk(s)
+  if(part==='air')return airRisk(s)
+  if(part==='coolant')return {...glycol(s),sideBySide:true}
+  if(part==='bypass'){
+   const b=bypass()
+   return {group:b.root,view:[-.37,.21,1],labels:[['Supply',-1.25,-.4,.05],['Open disc',0,-.4,.08],['Return',1.25,-.4,.05]],
+     update:t=>b.update(t,null,null,{open:1,travel:t*3/(1.1615*shotSeconds)})}
+  }
+  return impact({impact:part,fault:s.fault,contaminant:s.step===5?'oil':'debris'})
+ })
+ return {models,part:0,second:shotSeconds,duration:models.length*shotSeconds,
+  cyclic:examples.length===1&&['air','bypass'].includes(examples[0].part)}
+}
 export function makeView(host,onTick){
  const canvas=host.querySelector('canvas'),tags=host.querySelector('.cxTags'),shadow=host.querySelector('.cxShadow')
  const legend=host.parentElement.querySelector('.cxLegend')
@@ -26,7 +53,7 @@ export function makeView(host,onTick){
   if(!context)throw new Error('Software renderer')
   renderer=new T.WebGLRenderer({canvas,context,antialias:true,alpha:true})
  }catch{renderer=software(canvas);gpu=false}
- let tour=null,blend=null,dual=false,model,az,el,width,height,zoom=1,t=0,previous=0,needs=true,running=!reduced,active=true,dirty=true
+ let tour=null,reel=null,showing,blend=null,dual=false,model,az,el,width,height,zoom=1,t=0,previous=0,needs=true,running=!reduced,active=true,dirty=true
  let labels=[],showLabels=false,fadeLoop=false,entry=0,drag=new Map(),fitBox=new T.Box3(),lastRender=0
  function resize(){
   width=host.clientWidth;height=host.clientHeight
@@ -72,7 +99,7 @@ export function makeView(host,onTick){
  function select(i){
   entry=0
   selected=i===selected?-1:i
-  if(dual&&!running&&!still&&selected!==-1)t=selected<2?4:9.5
+  if(dual&&!running&&!still&&selected!==-1)t=selected<2?4:hydroWindow+4
   const end=selected<0?null:V(...labels[selected].pos)
   tween={start:performance.now(),from:centerAt||end,to:end||centerAt,fromZ:zoom,toZ:end?closeUp:1,fromW:weight,toW:end?1:0}
   needs=true
@@ -120,9 +147,10 @@ export function makeView(host,onTick){
   const layer=document.createElement('canvas')
   layer.width=canvas.width;layer.height=canvas.height
   layer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+  if(reel)canvas.animate([{opacity:0},{opacity:1}],{duration:550,easing:'ease-in-out'})
   layer.getContext('2d').drawImage(canvas,0,0)
   canvas.after(layer);blend=layer
-  const anim=layer.animate([{opacity:1},{opacity:0}],{duration:390,easing:'ease-in-out',fill:'forwards'})
+  const anim=layer.animate([{opacity:1},{opacity:0}],{duration:reel?550:390,easing:'ease-in-out',fill:'forwards'})
   anim.onfinish=()=>{layer.remove();if(blend===layer)blend=null}
  }
  function showShot(part,animate){
@@ -162,37 +190,23 @@ export function makeView(host,onTick){
   scene.remove(model.group)
   const used=new Set()
   clearBlend()
-  for(const part of tour?.models||[model])part.group.traverse(o=>{
+  for(const part of tour?.models||reel?.models||[model])part.group.traverse(o=>{
    if(o.isInstancedMesh)o.dispose()
    if(o.geometry&&!o.userData.shared)used.add(o.geometry)
    for(const m of [o.material].flat())if(m){used.add(m);if(m.map&&!o.userData.shared)used.add(m.map)}
   })
   used.forEach(m=>m.dispose())
  }
- function load(s,keep=false){
-  dispose()
+ function identify(s){
   const step=s.step
-  dual=step===12&&!s.impact
-  still=!s.impact&&(s.compare||step===10&&s.tie!=='animate'||s.phase==='repair')
-  // Recirculation and downstream animations already repeat continuously.
-  // Fade finite demonstrations at the seam rather than reversing the work.
-  const lengths={1:13,2:13,5:8,6:14,9:6.6,10:8.2,11:9,12:13,13:12,14:12,15:12}
-  tour=s.step===4&&!s.impact?flushTour(s):null
-  host.parentElement.classList.toggle('cxTour',!!tour)
-  loopDuration=s.impact||still?0:tour?tourSeconds:s.lineup?6.8:lengths[step]||0
-  fadeLoop=loopDuration>0&&!tour&&step!==14&&step!==12&&!reduced
-  canvas.style.opacity='1'
-  host.parentElement.classList.toggle('cxStill',still)
-  direct=!s.impact&&s.compare&&!s.whole
-  const fullPod=!s.impact&&!tour&&![1,7,9,10,12,13].includes(step)&&(![5,15].includes(step)||s.whole)
-  closeUp=s.lineup?3.5:step===14?2.25:step===13?1.85:fullPod?3.1:step===9?1.78:2.1
-  model=s.impact?impact(s):tour?tour.models[0]:step===13?startup(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
-    step===15&&!s.whole?dryDetail(s):step===6&&s.compare?surface({...s,step:7}):step===5&&!s.whole?surface(s):pod(s)
-  scene.add(model.group)
+  direct=!!model.sideBySide||!!reel&&!s.impact&&reel.part===1||!s.impact&&s.compare&&!s.whole
+  // Keep the drawing buffer constant during a dissolve. A layout change
+  // here would clear both WebGL and the software canvas between frames.
+  host.parentElement.classList.toggle('cxCompare',direct&&!reel)
+  host.parentElement.classList.toggle('cxReelCompare',direct&&!!reel)
   tags.replaceChildren();legend.replaceChildren()
   tags.hidden=!showLabels&&!direct;legend.hidden=direct
   legend.classList.toggle('numbered',showLabels)
-  host.parentElement.classList.toggle('cxCompare',direct)
   legend.setAttribute('aria-label',tour?'Follow the flush path':'Zoom to a component')
   if(tour)tourKeys()
   labels=tour?[]:model.labels.map(([title,...pos],i)=>{
@@ -212,9 +226,51 @@ export function makeView(host,onTick){
     const offset=title==='Fill pump'?[0,-2]:step===9&&i===2?[1,1]:title==='CDU bypass'?[1,-1]:[0,-1]
     return {pos,tag,key,offset}
   })
+ }
+ function followCutaways(){
+  const index=Math.min(reel.models.length-1,Math.floor(t/reel.second))
+  if(reel.models.length===1&&!reel.cyclic&&t<reel.last)crossfade()
+  reel.last=t
+  if(reel.part!==index){
+   crossfade()
+   scene.remove(model.group)
+   reel.part=index
+   model=reel.models[index]
+   scene.add(model.group)
+   identify(showing)
+   reset()
+  }
+  model.update(t-index*reel.second)
+ }
+ function load(s,keep=false){
+  // Switching from a deposit to the clean surface keeps the same component
+  // and camera in view, including while playback is paused.
+  const resumeShot=keep&&s.impact&&reel?{index:reel.part,time:t}:null
+  dispose()
+  showing=s;reel=cutaways(s)
+  const step=s.step
+  if(resumeShot)reel.part=resumeShot.index
+  dual=step===12&&!s.impact
+  still=!s.impact&&(s.compare||s.phase==='repair')
+  // Recirculation and downstream animations already repeat continuously.
+  // Fade finite demonstrations at the seam rather than reversing the work.
+  const lengths={1:13,2:13,5:8,6:18,9:6.6,10:8.2,11:9,12:2*hydroWindow,13:12,14:12,15:12}
+  tour=s.step===4&&!s.impact?flushTour(s):null
+  host.parentElement.classList.toggle('cxTour',!!tour)
+  loopDuration=reel?reel.duration:still?0:tour?tourSeconds:s.lineup?6.8:lengths[step]||0
+  fadeLoop=loopDuration>0&&!tour&&!reel&&![6,12,14].includes(step)&&!reduced
+  canvas.style.opacity='1'
+  host.parentElement.classList.toggle('cxStill',still)
+  const fullPod=!s.impact&&!tour&&![1,6,7,9,10,12,13].includes(step)&&(![5,15].includes(step)||s.whole)
+  closeUp=s.impact?1.86:s.lineup?3.5:step===14?2.25:step===13?1.85:fullPod?3.1:step===9?1.78:2.1
+  model=reel?reel.models[reel.part]:tour?tour.models[0]:step===13?startup(s):step===1?hydro(s):step===9?(s.compare?glycol(s):sampleScene(s)):
+    step===15&&!s.whole?dryDetail(s):step===7&&s.compare?surface(s):step===5&&!s.whole?surface(s):pod(s)
+  scene.add(model.group)
+  identify(s)
   if(tour||!keep||az===undefined||selected>=0||tween)reset()
-  const end=tour?0:dual&&!s.fault?4:step===15?4.8:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
-  t=running?0:end;model.update(t);resize()
+  const end=tour?0:reel?4.6:dual?s.fault?hydroWindow+8:4:step===15?4.8:step===13?11:step===14?7.5:loopDuration?Math.max(0,loopDuration-.8):12
+  t=resumeShot?resumeShot.time:running?0:end
+  model.update(reel?t-reel.part*reel.second:t);resize()
   entry=!reduced&&!keep&&running?performance.now():0
   if(entry)host.animate([{opacity:.15},{opacity:1}],{duration:360,easing:'ease-out'})
   dirty=needs=true;previous=0
@@ -246,11 +302,12 @@ export function makeView(host,onTick){
    canvas.style.opacity=String(running?opacity*opacity*(3-2*opacity):1)
   }
   if(tour)follow()
+  else if(reel)followCutaways()
   else model.update(t)
   if(needs)frame()
   orientFlow(scene,cam,height)
   renderer.render(scene,cam)
-  dirty=false;onTick(t)
+  dirty=false;onTick(t,reel?.part??0)
  }
  requestAnimationFrame(tick)
  function magnify(f){if(tour)tour.manual=true;entry=0;zoom=clamp(zoom*f,.55,3.2);needs=true}

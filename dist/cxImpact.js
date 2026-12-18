@@ -118,14 +118,75 @@ function strainer(fault){
  }}
 }
 
+// The cut exposes the wet edges of each passage. Give the oil a curved
+// amber meniscus that spreads downstream along those edges. The enlarged
+// film stays clear of the flow marks at the center of the passage.
+function oilFilm(channels,vertical){
+ const bands=[]
+ const profile=[[0,0,0x633b16],[.28,.83,0xe69120],[.51,1,0xffed98],[.76,.79,0xfcb32a],[1,0,0x874313]]
+ const material=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
+ for(const {parent,position,geometry} of channels){
+   const {width,height}=geometry.parameters
+   const length=(vertical?height:width)*.95
+   const wall=(vertical?width/2-.01:height/2)
+   for(const side of [-1,1]){
+     const pos=[],colors=[],idx=[]
+     const phase=seed(bands.length)*6.28
+     for(let j=0;j<=60;j++){
+       const f=j/60
+       const swell=.8+.13*Math.sin(22*f+phase)+.07*Math.sin(47*f-phase)
+       const thickness=(vertical?.052:.036)*swell*smooth(Math.min(f,1-f)*16)
+       for(const [k,[u,h,shade]] of profile.entries()){
+         const x=length*f,y=side*(wall-thickness*u),d=(vertical?.009:.008)+h*(vertical?.015:.005)*swell
+         if(vertical)pos.push(y,x,d)
+         else pos.push(x,d,y)
+         const c=new T.Color(shade).multiplyScalar(.81+.19*Math.cos(17*f+phase))
+         colors.push(c.r,c.g,c.b)
+         if(k&&j){
+           const a=j*profile.length+k,b=a-profile.length
+           idx.push(a-1,a,b,b,b-1,a-1)
+         }
+       }
+     }
+     const g=new T.BufferGeometry()
+     g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+     g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+     g.setIndex(idx)
+     const band=new T.Mesh(g,material)
+     band.position.copy(position)
+     band.position[vertical?'y':'x']-=length/2
+     parent.add(band)
+     bands.push(band)
+   }
+ }
+ return t=>bands.forEach((band,i)=>{
+   band.scale[vertical?'y':'x']=.19+.81*smooth((t+.61*seed(i))/3.45)
+ })
+}
+
 // Thermal overlay on the fluid in occluded channels. The colored region
 // follows the affected channel group instead of heating the entire plate.
-function plate(fault){
+function plate(fault,oil){
  const {root:group,update,period}=coldPlate()
  group.traverse(m=>{if(m.material?.map)m.material.map.colorSpace=T.SRGBColorSpace})
  const lane=m=>Math.abs(m.position.z)<.38
  const arrows=meshes(group,'channels').filter(m=>m.userData.marker&&lane(m))
  const fins=meshes(group,'fins').filter(lane).map(m=>[m,m.material.color.clone()])
+ const hot=new T.Color(0xff391f)
+ if(oil){
+   const spread=oilFilm(meshes(group,'channels').filter(m=>m.geometry.type==='PlaneGeometry'&&lane(m)),false)
+   return {group,view:vector(-.208,1.035),labels:[
+     ['Coolant inlet',-1.81,.456,.656],
+     ['Oil film',-.57,.421,.148],
+     ['Warmer fins',.53,.432,-.18]
+   ],update(t){
+     update(t/period)
+     spread(t)
+     // Leave the film visible alongside the white flow markers.
+     for(const m of arrows)m.scale.multiplyScalar(.72)
+     for(const [m,c] of fins)m.material.color.copy(c).lerp(hot,.89*smooth((t-.35)/3.4))
+   }}
+ }
  const sheets=[]
  if(fault)for(const m of meshes(group,'channels')){
    if(m.geometry.type!=='PlaneGeometry'||!lane(m))continue
@@ -151,7 +212,6 @@ function plate(fault){
    const z=.18*(i-1.5)
    return [[-1.31,.444,.656],[-1.178,.443,.555],[-1.133,.445,z+.09],[-.963,.446,z]]
  }),.026)
- const hot=new T.Color(0xff391f)
  return {group,view:vector(-.208,.93),labels:[
   [fault?'Blocked channels':'Coolant inlet',fault?-.919:-1.81,.456,fault?.19:.656],
   [fault?'Local hot spot':'Copper fins',.18,.432,-.16],
@@ -167,50 +227,87 @@ function plate(fault){
  }}
 }
 
-function hx(fault){
+function hx(fault,oil,warm=false){
  const {root:group,update,period}=exchanger()
  const primary=meshes(group,'primary').filter(m=>m.userData.marker)
  const heat=meshes(group,'heat')
  const cleanPose=primary.map(()=>[V(),V()])
+ const ports=[],overlays=[]
  // Channel centers come from the TCS films. The teals on the other
  // side of each gasket are the facility circuit and stay deposit-free.
  const channels=meshes(group,'secondary').filter(m=>m.isMesh&&m.geometry.type==='PlaneGeometry')
- const scale=fault&&solids(group,510,i=>{
+ const thermal=oil||warm
+ const spread=oil&&oilFilm(channels,true)
+ const scale=fault&&!thermal&&solids(group,510,i=>{
    const side=i%2?1:-1
    const x=channels[i%channels.length].position.x+side*(.134-.04*seed(i))
    const y=1.524*(seed(i+57)-.5)
    const a=.017+.021*seed(i+401)
    return [x,y,.506+.008*seed(i+91),a*.86,a*1.8,a*.65]
  },[0x573c32,0x855330,0xc69758,0xecbd77,0xa56636])
- const incoming=fault&&arriving(group,channels.map(({position:{x}})=>[
+ const incoming=fault&&!thermal&&arriving(group,channels.map(({position:{x}})=>[
    [x,-.785,.508],[x-.039,-.48,.523],[x-.017,-.24,.526],[x+.118,.045,.526]
  ]),.026)
- // On a fouled exchanger both outlet temperatures approach their
- // respective inlet temperatures. This is a qualitative comparison.
+ // Under load the TCS return heats up and the supply can miss its
+ // target. Fouling instead moves each outlet closer to its own inlet.
+ // These color profiles are illustrative, independent of flow speed.
  for(const [id,from,to,target] of [
-   ['secondary',0x247eae,0xc68658,'top'],['primary',0x8c649a,0x258d89,'bottom']
+   ['secondary',0x247eae,warm?0xe69546:0xc68658,'top'],
+   ['primary',0x8c649a,warm?0xb56072:0x258d89,'bottom']
  ]){
    const circuit=meshes(group,id)
    const source=circuit.find(m=>m.material.map).material.map
    source.colorSpace=T.SRGBColorSpace
    if(!fault)continue
-   for(const m of circuit)if(m.material.color.getHex()===from)m.material.color.setHex(to)
+   const initial=new T.Color(from),affected=new T.Color(to)
+   for(const m of circuit)if(m.material.color.getHex()===from){
+     if(thermal)ports.push([m.material.color,initial,affected])
+     else m.material.color.copy(affected)
+   }
    const c=document.createElement('canvas')
    c.width=source.image.width;c.height=source.image.height
    const ctx=c.getContext('2d');ctx.drawImage(source.image,0,0)
    const colors=ctx.createLinearGradient(0,target==='top'?0:c.height,0,target==='top'?c.height:0)
    const tint='#'+to.toString(16)
-   colors.addColorStop(0,tint);colors.addColorStop(1,tint+'00')
+   colors.addColorStop(0,tint)
+   if(warm&&id==='secondary'){
+     const inlet=new T.Color(0xd16a41),hot=new T.Color(0xd34725)
+     for(const m of circuit)if(m.material.color.equals(inlet))ports.push([m.material.color,inlet,hot])
+     colors.addColorStop(.5,'#e57837b0')
+     colors.addColorStop(1,'#'+hot.getHexString())
+   }else colors.addColorStop(1,tint+'00')
    ctx.fillStyle=colors;ctx.fillRect(0,0,c.width,c.height)
-   source.image=c;source.needsUpdate=true
+   if(thermal){
+     // Blend the temperature profile while leaving both streams visible.
+     const map=new T.CanvasTexture(c)
+     map.colorSpace=T.SRGBColorSpace
+     const material=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false})
+     overlays.push(material)
+     for(const channel of circuit)if(channel.material.map===source){
+       const overlay=new T.Mesh(channel.geometry,material)
+       overlay.position.copy(channel.position)
+       overlay.position.z+=.001
+       group.add(overlay)
+     }
+   }else{
+     source.image=c;source.needsUpdate=true
+   }
  }
  return {group,view:vector(-.31,.108),labels:[
   ['TCS return',-1.62,-1.365,-.29],
-  ['Facility inlet',-1.58,1,.525],
-  [fault?'Fouled plate':'Plate wall',fault?.862:.917,.41,.55]
+  oil?['Oil film',.86,-.23,.5]:['Facility inlet',-1.58,1,.525],
+  thermal?[fault?'Warmer supply':'TCS supply',-1.62,1.365,-.29]:[fault?'Fouled plate':'Plate wall',fault?.862:.917,.41,.55]
  ],update(t){
    update(t/period,'heat')
    if(!fault)return
+   if(thermal){
+     if(oil)spread(t)
+     const rise=smooth((t-.35)/3.4)
+     for(const m of heat)m.scale.multiplyScalar(1+(oil?-.6:.15)*rise)
+     for(const [color,initial,affected] of ports)color.lerpColors(initial,affected,rise)
+     for(const m of overlays)m.opacity=rise
+     return
+   }
    // A dirty secondary passage has less flow in this comparison.
    // Keep the primary markers independent and the two circuits separate.
    primary.forEach((m,i)=>{cleanPose[i][0].copy(m.position);cleanPose[i][1].copy(m.scale)})
@@ -267,8 +364,8 @@ function valve(fault){
 }
 
 export function impact(s){
- const make={strainer,plate,exchanger:hx,valve}[s.impact]||strainer
- const scene=make(Boolean(s.fault))
+ const make={strainer,plate,exchanger:hx,warm:fault=>hx(fault,false,true),valve}[s.impact]||strainer
+ const scene=make(Boolean(s.fault),s.fault&&s.contaminant==='oil')
  scene.update(0)
  return scene
 }

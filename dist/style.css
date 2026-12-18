@@ -815,7 +815,7 @@ body.training main{visibility:hidden;pointer-events:none}
 #cx #cx-secondary.highlight{background:#eef6ff}
 #cx .cxGauges>div.highlight:after{content:"";position:absolute;top:18px;right:15px;width:7px;height:7px;border-radius:50%;background:var(--dial)}
 #cx .cxTour [data-cx=tags],#cx .cxTour .cxTools i:last-of-type{display:none}
-#cx .cxTour .cxLegend{isolation:isolate;border-radius:22px;left:50%;right:auto;transform:translateX(-50%);gap:3px;background:#e3ebf0;box-shadow:inset 0 1px 3px #14304309;max-width:98%;padding:3px}
+#cx .cxTour .cxLegend{isolation:isolate;width:max-content;border-radius:22px;left:50%;right:auto;transform:translateX(-50%);gap:3px;background:#e3ebf0;box-shadow:inset 0 1px 3px #14304309;max-width:98%;padding:3px}
 #cx .cxTour .cxLegend button{flex:none;padding:6px 14px;font-size:13px;background:transparent;border:0;color:#476375;box-shadow:none;line-height:1.3;min-height:31px;transition:color .26s,background .26s}
 #cx .cxTour .cxLegend button[aria-pressed=true]{background:white;color:#026c62;box-shadow:0 1px 5px #254c671f}
 #cx .cxTour .cxLegend button:hover{color:#03564c}
@@ -851,4 +851,53 @@ body.training main{visibility:hidden;pointer-events:none}
  #cx .cxTour .cxLegend button{font-size:11px;padding:5px 8px}
  #cx .cxGauges>div{padding:10px 9px}
  #cx .cxGauges>div.highlight:after{right:9px;top:15px}
+}
+
+/* Risk tours keep the originating stage visible while the 3D cutaways change. */
+#cx .cxRiskButton{
+ display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:12px;
+ margin:14px 0 4px;padding:10px 16px 10px 11px;width:100%;min-height:52px;
+ border:1px solid #184661;border-radius:13px;color:white;font-size:15px;
+ background:linear-gradient(110deg,#12354d,#17546a);box-shadow:0 3px 7px #143a5014;
+ transition:box-shadow .18s,background .18s
+}
+#cx .cxRiskButton span{display:grid;place-items:center;border-radius:9px;width:31px;height:31px;color:#89ecdc;background:#ffffff18}
+#cx .cxRiskButton span svg{width:21px;height:21px}
+#cx .cxRiskButton>svg{margin-left:auto;color:#aeefe6;transition:transform .2s}
+#cx .cxRiskButton:not(:disabled):hover{color:white;background:linear-gradient(110deg,#0d4056,#08665f);box-shadow:0 4px 10px #163d5121}
+#cx .cxRiskButton:hover>svg{transform:translateX(3px)}
+#cx .cxSource{display:flex;align-items:center;gap:7px;font-size:14px;color:#116965;font-weight:700;margin-bottom:9px}
+#cx .cxSource svg{width:17px;height:17px}
+#cx .cxRiskTrack{display:flex;gap:6px;margin:20px 0 12px}
+#cx .cxRiskTrack span{flex:1;background:#e0ebee;border-radius:3px;overflow:hidden}
+#cx .cxRiskTrack i{display:block;transform:scaleX(0);transform-origin:left;height:5px;background:#087d76}
+#cx .cxRiskCard{margin:12px 0 16px}
+#cx .cxRiskCard h3{margin-top:2px}
+#cx .cxBack{margin:0;justify-content:flex-start;padding:12px}
+#cx .cxRelated{display:flex;justify-content:space-between;width:100%;text-align:left;color:var(--accent);padding-inline:8px}
+#cx .cxDelay{display:flex;gap:9px;align-items:flex-start;font-size:14px;line-height:1.45;color:#335b77;background:#eff6fa;border-radius:10px;padding:11px 13px;margin:12px 0}
+#cx .cxDelay svg{width:18px;height:18px;margin-top:1px;flex:none}
+#cx .cxAction+.cxAction{margin-top:0}
+#cx .cxFlowKey:not(.valveKey) span:before{clip-path:polygon(12% 0,42% 0,85% 50%,42% 100%,12% 100%,55% 50%)}
+#cx .cxFlowKey[data-part="1"] span:last-child:before{clip-path:polygon(0 40%,30% 12%,55% 50%,73% 15%,100% 55%,77% 90%,51% 64%,22% 94%)}
+#cx .cxFlowKey[data-part="2"] span:nth-child(2):before{clip-path:none}
+@media (max-height:800px),(max-width:760px){
+ #cx .cxRiskButton{font-size:14px;min-height:44px;padding:7px 13px 7px 9px;margin-top:10px;gap:10px}
+ #cx .cxRiskButton span{width:28px;height:28px}
+ #cx .cxSource{font-size:13px;margin-bottom:6px}
+ #cx .cxRiskTrack{margin:12px 0 9px}
+ #cx .cxAction{margin:7px 0}
+}
+@media(prefers-reduced-motion:reduce){#cx .cxRiskButton:hover>svg{transform:none}}
+
+#cx .cxReelCompare [data-cx=tags],#cx .cxReelCompare .cxTools i:last-of-type{display:none}
+#cx .cxRiskButton{margin:11px 0 14px}
+#cx .cxRiskButton+.cxAction{margin-top:0}
+#cx .cxRiskButton+.cxGauges{margin-top:12px}
+#cx .cxRiskButton+.cxPlot{margin-top:10px}
+#cx .cxRiskButton+.cxCycle{margin-top:5px}
+#cx .cxRead .cxRiskButton+details{margin-top:14px}
+@media(max-width:760px){
+ #cx .cxRiskButton{margin:9px 0 11px}
+ #cx .cxNow{min-height:22px;margin:0 0 8px}
 }

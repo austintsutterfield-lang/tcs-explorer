@@ -1,27 +1,20 @@
 import * as T from './three.js'
 
-// A filled pointer with a narrow dark keyline. The outline and face share
-// one draw call and use the same geometry in WebGL and the CPU renderer.
-function arrowGeometry(){
- const pos=[],colors=[],indices=[]
- function layer(z,color,w,h,neck,shaft,foot){
-  const i=pos.length/3,c=new T.Color(color)
-  for(const [x,y] of [[0,h],[-w,neck],[w,neck],[-shaft,neck],[shaft,neck],[-shaft,foot],[shaft,foot]]){
-   pos.push(x,y,z)
-   colors.push(c.r,c.g,c.b)
-  }
-  for(const k of [0,1,2,3,5,4,5,6,4])indices.push(i+k)
- }
- layer(0,0x12374d,.43,.54,-.075,.186,-.48)
- layer(.014,0xffffff,.312,.435,-.02,.124,-.42)
- const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
- geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
- geo.setIndex(indices)
- return geo
+// The same rounded, open chevron as the Equipment view. A single filled
+// contour keeps the stroke smooth in both renderers, including on curves.
+// Cutaway markers travel along local +X. Route frames use local +Y.
+export function chevronGeometry(size=1){
+ const shape=new T.Shape(),pi=Math.PI,angle=Math.atan2(.78,1.23),r=.265
+ shape.moveTo(.58-r/Math.sin(angle),0)
+ shape.lineTo(-.65-r*Math.sin(angle),-.78+r*Math.cos(angle))
+ shape.absarc(-.65,-.78,r,angle+pi/2,angle+3*pi/2)
+ shape.absarc(.58,0,r,angle-pi/2,pi/2-angle)
+ shape.absarc(-.65,.78,r,pi/2-angle,3*pi/2-angle)
+ shape.closePath()
+ return new T.BufferGeometry().copy(new T.ShapeGeometry(shape,4)).scale(size,size,1)
 }
 export function flowArrows(capacity){
- const mesh=new T.InstancedMesh(arrowGeometry(),new T.MeshBasicMaterial({vertexColors:true}),capacity)
+ const mesh=new T.InstancedMesh(chevronGeometry().rotateZ(Math.PI/2),new T.MeshBasicMaterial({color:0xffffff}),capacity)
  mesh.frustumCulled=false
  mesh.userData.ignoreFit=true
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -47,7 +40,10 @@ export function flowArrows(capacity){
    // and an optional end taper. Foreshortened spans fade to zero.
    const taper=Math.hypot(source[k+8],source[k+9],source[k+10])/r
    const gain=T.MathUtils.smoothstep(projected,.18,.54)*taper
-   const length=gain*Math.min(22*pixel,Math.max(Math.min(.34,10.6*pixel),1.92*r))
+   // Scale to the bore. Keep a fine stroke visible in the wide view,
+   // with a lower limit that still fits the narrow hoses on mobile.
+   const minimum=Math.min(2.55*pixel,Math.max(1.6*pixel,.87*r))
+   const length=gain*Math.min(9*pixel,Math.max(minimum,.46*r))
    // Place the face across the near pipe wall with true depth testing,
    // so foreground fittings hide arrows on pipes behind them.
    const slope=Math.max(.18,projected)

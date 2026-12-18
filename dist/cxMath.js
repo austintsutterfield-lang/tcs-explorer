@@ -49,10 +49,20 @@ export function solve(p,s) {
   }
 }
 
+// The independent demonstrations run consecutively. Each has three
+// seconds of pumping, eight of hold and two of pressure release.
+export const hydroWindow=13
+export function finalHydroTime(t,primary){
+  return Math.max(0,Math.min(hydroWindow,t-(primary?0:hydroWindow)))
+}
+
 // Synthetic trace. After the ramp, 8 animation seconds represent one hold.
 export function testTrace(s,t) {
   if(s.phase==='repair')return 0
   const v=Math.max(0,Math.min(1,t/3))
   const leak=s.step!==1&&s.fault&&s.phase==='test'
-  return v*v*(3-2*v)-(leak?.27*Math.min(1,Math.max(0,(t-4)/7)):0)
+  const pressure=v*v*(3-2*v)-(leak?.27*Math.min(1,Math.max(0,(t-4)/7)):0)
+  if(s.step!==12||t<=11)return pressure
+  const u=Math.min(1,(t-11)/2)
+  return pressure*(1-u*u*(3-2*u))
 }

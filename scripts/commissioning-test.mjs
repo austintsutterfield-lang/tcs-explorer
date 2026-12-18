@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {riskFor,risks,parts} from '../dist/cxRisks.js'
+import {rinsePhase,rinseCue,transfer,undocked} from '../dist/cxRecovery.js'
 import {stages} from '../dist/cxGuide.js'
 import {flushFrame,flushCue,tourSeconds,shotTimes} from '../dist/cxFlushTour.js'
 import {headerDebris,filterDebris} from '../dist/cxDebris.js'
@@ -9,7 +11,7 @@ import {loadbanks} from '../dist/cxLoadbanks.js'
 import {valveMotion} from '../dist/cxValves.js'
 import {serviceRoute} from '../dist/cxHoses.js'
 import {connections} from '../dist/cxConnections.js'
-import {defaults as p,solve,testTrace} from '../dist/cxMath.js'
+import {defaults as p,solve,testTrace,hydroWindow,finalHydroTime} from '../dist/cxMath.js'
 
 const near=(x,y)=>assert(Math.abs(x-y)<1e-7, x+' differs from '+y)
 const area=bore=>Math.PI*(bore/2000)**2
@@ -61,23 +63,49 @@ near(testTrace({step:12,fault:true,phase:'repair'},12),0)
 near(testTrace({step:12,fault:true,phase:'retest'},11),1)
 // The guide can reuse a model with a different valve lineup. Keep the
 // view order and treatment sequence stable even when the text changes.
-assert.equal(stages.length,15)
-assert.deepEqual(stages.map(s=>s.step),[1,2,2,4,5,6,8,15,10,11,9,12,11,13,14])
+assert.equal(stages.length,16)
+assert.deepEqual(stages.map(s=>s.step),[1,2,2,4,5,6,7,8,15,10,11,9,12,11,13,14])
+assert.match(stages[6].title,/passivation/i)
+assert.match(stages[4].why,/oil.*cold plates.*heat exchanger/i)
+assert.match(stages[15].why,/CDU cooling capacity/i)
+assert.equal(Object.keys(risks).length,stages.length)
+for(const s of stages){
+ const risk=riskFor(s)
+ assert(risk?.shots.length>0 && risk.intro && risk.title)
+ for(const shot of risk.shots)assert(parts[shot.part]&&shot.detail)
+ for(const key of risk.related)assert(stages.some(item=>(item.lineup||item.step)===key))
+}
+assert.deepEqual(riskFor(stages[3]).shots.map(o=>o.part),['strainer','valve','exchanger','plate'])
+assert.deepEqual(riskFor(stages[4]).shots.map(o=>o.part),['plate','exchanger'])
+assert.deepEqual([0,2,7,11,13,16,18].map(rinsePhase),[0,1,2,3,4,5,0])
+assert.match(rinseCue(2),/full tote/i)
+assert.match(rinseCue(7),/empty tote/i)
+near(transfer(13),0);near(transfer(17.95),1)
+for(let frame=0;frame<18*60;frame++){
+ const t=frame/60
+ if(undocked(t)>0)near(transfer(t),0)
+}
+for(let frame=0;frame<=2*hydroWindow*60;frame++){
+ const t=frame/60
+ const pressures=[true,false].map(first=>testTrace({step:12},finalHydroTime(t,first)))
+ assert.equal(pressures[t<hydroWindow?1:0],0)
+ if(t%hydroWindow>=3&&t%hydroWindow<=11)near(Math.max(...pressures),1)
+}
 assert.equal(stages[1].lineup,'open')
-assert.equal(stages[12].lineup,'restore')
+assert.equal(stages[13].lineup,'restore')
 assert.equal(stages[2].lineup,undefined)
 assert.equal(stages[4].defect,'')
 assert.match(stages[5].title,/rinse/i)
-assert.match(stages[6].title,/final flush/i)
-assert.match(stages[7].title,/dry/i)
-assert.match(stages[7].phase,/delayed/i)
-assert.match(stages[8].title,/connect/i)
-assert.match(stages[9].body,/255-gallon/)
-assert.match(stages[10].title,/glycol quality/i)
-assert.match(stages[11].title,/hydrostatic/i)
-assert.match(stages[11].body,/primary/i)
-assert.match(stages[11].body,/secondary/i)
-for(const step of [2,3,4,5,6,8,15]){
+assert.match(stages[7].title,/final flush/i)
+assert.match(stages[8].title,/dry/i)
+assert.match(stages[8].phase,/delayed/i)
+assert.match(stages[9].title,/connect/i)
+assert.match(stages[10].body,/255-gallon/)
+assert.match(stages[11].title,/glycol quality/i)
+assert.match(stages[12].title,/hydrostatic/i)
+assert.match(stages[12].body,/primary/i)
+assert.match(stages[12].body,/secondary/i)
+for(const step of [2,3,4,5,6,7,8,15]){
  const {uPaths}=connections({step})
  assert.equal(uPaths.length,2)
  for(const [i,path] of uPaths.entries()){
@@ -125,8 +153,8 @@ for(const step of [11,12])assert.equal(connections({step}).uPaths.length,0)
 const fws=connections({step:12,primary:true})
 const [[,valve],[,main]]=fws.labels
 assert(main<valve&&valve<fws.primaryPort[0],'The test connection is on the CDU side of the valve')
-assert.match(stages[13].title,/start.*CDU/i)
-assert.match(stages[14].title,/load bank/i)
+assert.match(stages[14].title,/start.*CDU/i)
+assert.match(stages[15].title,/load bank/i)
 
 // Position flags should rotate on both rows, then start from the original
 // position again. Assert the angle of the needle, not just the indicator color.
@@ -181,8 +209,8 @@ assert.match(stages[3].body,/both CDUs are bypassed/i)
 assert.match(stages[3].body,/skid filter/i)
 assert.doesNotMatch(stages[3].why,/bypassed|skid filter/i)
 assert.match(stages[3].why,/coolant flow/i)
-assert.match(stages[10].body,/DV-02.*AS-01/)
-assert.match(stages[13].body,/CDU A/)
+assert.match(stages[11].body,/DV-02.*AS-01/)
+assert.match(stages[14].body,/CDU A/)
 assert.deepEqual([0,4,7,12,13.5,15,19,23,24].map(t=>flushFrame(t).part),[0,0,1,0,0,0,2,0,0])
 assert.deepEqual(flushFrame(0),flushFrame(tourSeconds))
 for(const [i,t] of shotTimes.entries())assert.equal(flushFrame(t).part,i)
@@ -209,7 +237,7 @@ const probes=[0,1].map(i=>new Mesh(new BoxGeometry(),new MeshPhongMaterial()))
 probes.forEach((o,i)=>both.highlights.bind(o,i===0))
 for(const t of [2,8,15,22]){
  both.update(t)
- const active=t%13<6.5?0:1
+ const active=t%(2*hydroWindow)<hydroWindow?0:1
  assert.equal(probes[1-active].material.emissive.getHex(),0)
  assert.notEqual(probes[active].material.emissive.getHex(),0)
 }

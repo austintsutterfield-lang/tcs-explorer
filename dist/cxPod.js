@@ -8,7 +8,9 @@ import {loadbanks} from './cxLoadbanks.js'
 import {serviceRoute} from './cxHoses.js'
 import {valveMotion} from './cxValves.js'
 import {skid} from './cxSkid.js'
+import {draining as recovering,rinseFlow} from './cxRecovery.js'
 import {hydroTech} from './cxTech.js'
+import {finalHydroTime} from './cxMath.js'
 
 // Reuse Equipment mode geometry. During commissioning flexible jumpers
 // connect each pair of drops in the empty aisle in place of the IT racks.
@@ -30,7 +32,7 @@ function orig(){
 }
 export function pod(s){
  const group=new T.Group(),step=s.step,labels=[],ticks=[],paths=[]
- const drying=step===15,dual=step===12,loaded=step===14,early=step<=9||drying,flush=[4,5,6,8].includes(step)
+ const drying=step===15,dual=step===12,loaded=step===14,early=step<=9||drying,flush=[4,5,6,7,8].includes(step)
  const focus=step===10
  const setup=s.lineup==='open',restore=s.lineup==='restore'
  const filling=step===11&&!s.lineup, hydro=(step===2||step===12)&&!s.lineup
@@ -82,19 +84,18 @@ export function pod(s){
    ticks.push(t=>mat.color.copy(steel).lerp(gas,smooth((t-2-2.35*progress)/.86)*(1-smooth((t-7.35-progress)/.88))))
    return
   }
-  if(step!==6&&!filling&&step!==5)return
+  if(step!==6&&step!==7&&!filling&&step!==5)return
   const mat=m.material,base=mat.color.clone()
   const empty=new T.Color(0xbfcdd4),spent=new T.Color(0xb8803d),rinse=new T.Color(0x2e9ccd),pass=new T.Color(0x008e81)
   // Stagger visible zones to illustrate displacement, not a transient solver.
   ticks.push(t=>{
    if(step===11)mat.color.copy(empty).lerp(base,clamp((t-progress*4.6)*1.8))
    else if(step===5)mat.color.copy(base).lerp(spent,clamp((t-progress*2.5)*1.7))
+   else if(step===7)mat.color.copy(rinse).lerp(pass,smooth((t-1.3-progress*3.15)/1.4))
    else{
-    mat.color.copy(spent).lerp(empty,clamp(t-3*progress))
-     .lerp(rinse,clamp((t-4-progress*1.2)*2.5))
-     .lerp(empty,clamp((t-6.55-progress)*2.5))
-     .lerp(rinse,clamp((t-8-progress*1.35)*2.7))
-     .lerp(pass,clamp((t-9.8-progress*1.65)*2))
+    mat.color.copy(empty).lerp(rinse,smooth((t-11.6-progress*1.4)/.76))
+      .lerp(spent,smooth((t-12.55-progress*.82)/.85))
+      .lerp(empty,smooth((t-14.1-progress*2.24)/1.27))
    }
   })
  }
@@ -130,7 +131,7 @@ export function pod(s){
    const port=id==='drain'?drainBT:drainAS
    const pivot=V(port[0],port[1]+.34,port[2]-.217)
    ticks.push(t=>{
-    const use=step===6?(t<4||t>=6.55&&t<8):id==='drain'&&hydro
+    const use=step===6?recovering(t):id==='drain'&&hydro
     o.rotation.y=use?-Math.PI/2:0
     o.position.copy(pivot).applyQuaternion(o.quaternion).negate().add(pivot)
    })
@@ -298,12 +299,25 @@ export function pod(s){
    const manifold=[w[0],1.921,w[2]]
    const waste=0x9b6537
    collar(manifold,[1,0,0],.078,.49,steel)
-   collar([w[0],1.786,w[2]],[0,1,0],.072,.305,ink)
+   collar([w[0],1.809,w[2]],[0,1,0],.072,.226,ink)
    const outlet=(port,axis)=>collar(port,axis,.062,.106,steel,12)
    outlet(drainBT,[0,1,0]);outlet(drainAS,[0,1,0])
-   line([drainBT,[-2.81,.064,1.47],[-2.44,.062,1.58],[-1.55,.062,1.41],[-1.44,.062,-.1],[-1.37,.062,-2.82],[-1.56,.096,-3.58],[-1.68,.81,-4.1],[-1.65,1.79,-4.52],[-1.49,1.921,w[2]],[w[0]-.214,1.921,w[2]]],.047,waste,.82,'drain')
-   line([drainAS,[-.747,4.24,.98],[-.56,3.56,.42],[-.414,2.7,-.65],[-.272,1.28,-1.61],[-.154,.33,-2.08],[.168,.105,-3.01],[.038,.29,-3.99],[-.021,1.72,-4.56],[-.328,1.921,w[2]],[w[0]+.214,1.921,w[2]]],.047,waste,.82,'drain')
-   labels.push(['Fresh water',...world(rig.fresh)],['Drain hoses',-.414,2.7,-.65],['Recovery tote',...w],['Chemical feed',...world(rig.dose)])
+   line([drainBT,[-2.81,.064,1.47],[-2.44,.062,1.58],[-1.55,.062,1.41],[-1.44,.062,-.1],[-1.37,.062,-2.82],[-1.56,.096,-3.58],[-1.68,.81,-4.1],[-1.64,1.68,-4.28],[-1.5,1.891,-4.61],[w[0]-.214,1.921,w[2]]],.047,waste,.82,'drain')
+   line([drainAS,[-.747,4.24,.98],[-.56,3.56,.42],[-.414,2.7,-.65],[-.272,1.28,-1.61],[-.154,.33,-2.08],[.168,.105,-3.01],[.051,.373,-4.08],[-.077,1.689,-4.19],[-.348,1.897,-4.56],[w[0]+.214,1.921,w[2]]],.047,waste,.82,'drain')
+   labels.push(['Fresh water',...world(rig.fresh)],['Drain hoses',...manifold],['Tote station',...world([-2.67,.835,.68])],['Reservoir',...world([-.991,1.2,.14])])
+   if(!s.whole){
+    view=[-.13,.397,-1]
+    focusBox=[[-6.35,0,-6.91],[1.6,3.24,-3.77]]
+   }else{
+    view=[-.21,.56,-1]
+    focusBox=[[-6.77,0,-6.87],[6.15,6.55,3.98]]
+   }
+  }else if(step===7){
+   labels.push(['Passivant',...world(rig.dose)],['Reservoir',...world([-.991,1.2,.14])],['Pump',...world([.128,.56,.578])])
+   if(!s.whole){
+    view=[-.174,.368,-1]
+    focusBox=[[-6.14,0,-6.31],[-1.45,2.37,-4.17]]
+   }
   }else if(filling){
    labels.push(['PG25 tote',...world(rig.tote)],['Fill pump',...world(rig.pump)],['High vents',5.3,5.77,.42])
    const geo=new T.SphereGeometry(.067,12,8)
@@ -334,13 +348,14 @@ export function pod(s){
   }
  }
  if(hydro){
-  // Independent pumps, gauges and hoses. Both crews share the clock.
+  // Each operator, pump and gauge uses the active circuit’s own clock.
+  const testTime=(t,primary)=>s.phase==='repair'?0:dual?finalHydroTime(t,primary):t
   function crew(primary){
    const circuit=primary?s.facility:s
    const cart=hydroTech(circuit)
    const pos=primary?[-8.44,0,4.99]:[dual?.39:-.27,0,3.25]
    cart.group.position.set(...pos);group.add(cart.group)
-   ticks.push(t=>cart.update(circuit.phase==='repair'?0:t))
+   ticks.push(t=>cart.update(testTime(t,primary)))
    const at=([x,y,z])=>[x+pos[0],y,z+pos[2]]
    const a=at(cart.port),b=primary?joint.primaryPort:drainBT
    if(!primary)collar(b,[0,1,0],.063,.089,steel,12)
@@ -370,8 +385,9 @@ export function pod(s){
    for(let j=0;j<5;j++){
     const drip=mesh(geo,0x0274d4)
     ticks.push(t=>{
-     drip.visible=t>=4&&s.phase==='test'
-     const f=(t*1.12+j/5)%1;drip.position.set(q[0],q[1]-1.55*f*f,q[2])
+     const local=testTime(t,false)
+     drip.visible=local>=4&&s.phase==='test'&&(!dual||local<12.95)
+     const f=(local*1.12+j/5)%1;drip.position.set(q[0],q[1]-1.55*f*f,q[2])
      drip.scale.set(.74,1.3+f,.74)
     })
    }
@@ -394,10 +410,10 @@ export function pod(s){
   const cursor=new T.Object3D(),delta=V()
   ticks.push(t=>{
    let k=0
-   const draining=step===6&&(t<4||t>=6.55&&t<8)
+   const draining=step===6&&recovering(t)
    for(const p of paths){
     const {pts,r,rate,mode,distances,L,count}=p
-    const moving=drying?t>=2&&t<8:mode==='drain'?draining:mode==='fill'?t<5.2:step!==6||t>=4.8&&t<6.55||t>=9.8
+    const moving=drying?t>=2&&t<8:mode==='drain'?draining:mode==='fill'?t<5.2:step!==6||rinseFlow(t)
     if(!moving)continue
     for(let j=0;j<count;j++){
      const d=((t*rate+j*L/count)%L)

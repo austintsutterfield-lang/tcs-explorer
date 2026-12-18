@@ -1,22 +1,22 @@
 import {hoseArrows} from './cxArrows.js'
 import * as T from './three.js'
-import {RoundedBoxGeometry} from './rounded.js'
+import {recovery,draining,rinseFlow,transfer,undocked} from './cxRecovery.js'
 
 // Local coordinates in metres. The pod scene attaches the service hoses
 // at the local ports after positioning the skid beside the CDU headers.
 export function skid(s) {
   const group=new T.Group(), labels=[], ticks=[], moving=new Set()
   const supply=[1.66,1.089,.422], returnPort=[1.66,1.089,-.417]
-  const waste=[-2.67,1.64,-.38], dose=[-1.378,1.635,.129]
+  const waste=[-2.67,1.69,-.38], dose=[-1.378,1.635,.129]
   const fresh=[2.14,.086,1.61]
-  const rinse=s.step===6, fill=s.step===11, cleaning=s.step===5
+  const rinse=s.step===6, passivating=s.step===7, fill=s.step===11, cleaning=s.step===5
   const dirty=s.step===8&&s.fault, loaded=s.filter==='loaded'||dirty
-  const chemical=rinse||cleaning||s.dosing, cutaway=chemical||fill
+  const chemical=passivating||cleaning||s.dosing, cutaway=rinse||chemical||fill
   const flow=Math.max(0,Number(s.rate??800))
   const speed=flow>0?.24+.53*Math.sqrt(flow/800):0
   const pulse=t=>T.MathUtils.smoothstep(t,0,1)
-  const dosing=t=>rinse?t>=9.8&&t<12:cleaning?t<3:!!s.dosing
-  const circulation=t=>rinse?(t>=4.8&&t<6.55)||(t>=9.8):fill?t<5.2:true
+  const dosing=t=>passivating?t<3.5:cleaning?t<3:!!s.dosing
+  const circulation=t=>rinse?rinseFlow(t):fill?t<5.2:true
   const view=rinse?[2.46,2.8,8.8]:[4.11,3.29,8.3]
   const V = (...p) => new T.Vector3(...p), up = V(0,1,0)
   const runs=[]
@@ -197,17 +197,14 @@ export function skid(s) {
     moving.add(tank);moving.add(film)
     const murk=new T.Color(0xc87927), preclean=new T.Color(0xffd993), clean=new T.Color(0x19b7d9), treated=new T.Color(0x03a99e)
     const beads=[]
-    if(!fill)for(let i=0;i<34;i++)beads.push(dome(0,0,0,.015+i%4*.005,.018,0xf4c35a))
+    if(!fill)for(let i=0;i<34;i++)beads.push(dome(0,0,0,.015+i%4*.005,.018,passivating?0x99eedf:0xf4c35a))
     ticks.push(t=>{
-      // Spent cleaner drains 0–4. Rinse and drain 4–8. The last charge
-      // receives passivant only after the fresh water level rises.
-      const draw=pulse(t/4), rinseIn=pulse((t-4)/1.6), rinseOut=pulse((t-6.55)/1.45)
-      const fillIn=pulse((t-8)/1.8)
-      const level=rinse?1.11*(1-draw)+.78*(rinseIn-rinseOut)+1.06*fillIn:
-        fill?1.09-.69*pulse(t/5.2):1.03
-      const residual=rinse?1-rinseIn*.91-rinseOut*.09:cleaning?pulse(t/4):0
-      const doseFraction=rinse?pulse((t-9.8)/2.2):cleaning?0:s.dosing?.7:0
-      if(cleaning){
+      // Fresh rinse water takes up residue only when the loop recirculates.
+      const level=rinse?1.094*(pulse((t-1.4)/9)-transfer(t)):
+        fill?1.09-.69*pulse(t/5.2):passivating?.739+.125*pulse(t/3.5):1.03
+      const residual=rinse?pulse((t-11.6)/2.5):cleaning?pulse(t/4):0
+      const doseFraction=passivating?pulse(t/3.5):cleaning?0:s.dosing?.7:0
+      if(cleaning||rinse){
         if(residual<.25)water.color.copy(clean).lerp(preclean,4*residual)
         else water.color.copy(preclean).lerp(murk,(residual-.25)/.75)
       }else water.color.copy(clean).lerp(murk,residual).lerp(treated,doseFraction)
@@ -218,7 +215,7 @@ export function skid(s) {
       for(let i=0;i<beads.length;i++){
         const a=(i*1.871+t*(.57+(i%3)*.24))%tau
         const m=beads[i]
-        m.visible=level>.09&&i<beads.length*residual
+        m.visible=level>.09&&i<beads.length*(passivating?doseFraction*.72:residual)
         m.position.set(tx+.512*sin(a),.513+((i*.447+t*.196)%1)*(level-.06),tz+.512*cos(a))
       }
     })
@@ -246,49 +243,34 @@ export function skid(s) {
 
   }
   if(rinse){
-    // Dedicated recovery tote. Two separate inlets keep the pod's low
-    // point drain and the skid's own transfer line visually traceable.
-    const cx=waste[0], cy=.797, half=.715
-    for(const z of [-.62,0,.62])box(cx,.078,z,1.51,.156,.21,navy)
-    box(cx,.158,0,1.57,.087,1.50,graphite)
-    const shell=mesh(new RoundedBoxGeometry(1.402,1.19,1.364,2,.075),[cx,cy,0],
-      new T.MeshPhongMaterial({color:0xd3e7eb,transparent:true,opacity:.25,depthWrite:false,shininess:28}))
-    shell.renderOrder=1
-    const liquid=mesh(new RoundedBoxGeometry(1.37,1,1.33,2,.067),[cx,cy,0],
-      new T.MeshPhongMaterial({color:0xbc681b,shininess:32}))
-    const dark=new T.Color(0xad501f), amber=new T.Color(0xd3933b)
-    ticks.push(t=>{
-      const rinseVolume=pulse((t-6.55)/1.45), height=.655*pulse(t/4)+.426*rinseVolume
-      liquid.scale.y=Math.max(.001,height);liquid.position.y=.21+height*.5
-      liquid.visible=height>.01;liquid.material.color.copy(dark).lerp(amber,rinseVolume)
-    })
-    for(const k of [1,-1]){
-      for(const x of [-.712,-.36,0,.36,.712]){
-        Y(cx+x,cy,k*.702,.018,1.228,steel,10)
-        Y(cx+k*.722,cy,x*.963,.018,1.228,steel,10)
-      }
-      for(const y of [.21,.59,.975,1.405]){
-        X(cx,y,k*half,.021,1.49,steel,12)
-        Z(cx+k*.737,y,0,.021,1.44,steel,12)
-      }
-      box(cx,.795,k*.727,1.183,.31,.034,ink)
-      const tag=label('RECOVERY',cx,.795,k*.747,1.128,.278,'#f5b336','#152b39')
-      if(tag&&k===-1)tag.rotation.y=pi
+    const cart=recovery()
+    group.add(cart.group);ticks.push(cart.update)
+    // Retractable sleeves at the fixed hose ends mate to self-sealing
+    // inlets. Both ends clear the load before the pallet jack lifts it.
+    const cx=waste[0],wx=cx+.314
+    for(const [x,z] of [[cx,-.38],[wx,.273]]){
+      const sleeve=Y(x,1.603,z,.059,.225,silver)
+      const socket=Y(x,1.515,z,.088,.067,navy)
+      const stripe=Y(x,1.521,z,.09,.025,warm)
+      for(const m of [sleeve,socket,stripe])moving.add(m)
+      ticks.push(t=>{
+        const lift=.175*undocked(t)
+        sleeve.position.y=1.603+lift*.5;sleeve.scale.y=.225-lift
+        socket.position.y=1.515+lift;stripe.position.y=1.521+lift
+      })
     }
-    Y(cx,1.406,-.38,.203,.049,navy)
-    Y(cx,1.462,-.38,.157,.069,gold)
-    Y(cx,1.539,-.38,.085,.202,graphite)
-    coupling(cx,1.568,-.38,.077,warm,'y')
-    // A small transfer pump takes the used charge from the bottom of T-01.
-    const wx=cx+.314
-    Y(wx,1.415,.273,.121,.072,navy)
-    const spent=t=>t<4||(t>=6.55&&t<8)
     const recover=pipe([[tx-.424,.553,tz+.224],[-1.784,.553,.01],[-1.784,.553,.273],
-      [-1.784,1.635,.273],[wx,1.635,.273],[wx,1.402,.273]],.061,warm,.109,.59,.276)
-    timed(recover,spent,graphite)
+      [-1.784,1.892,.273],[wx,1.892,.273],[wx,1.695,.273]],.061,warm,.129,.69,.28)
+    timed(recover,draining,graphite)
     Y(-1.784,.832,.273,.118,.274,ink)
     for(const y of [.721,.945])Y(-1.784,y,.273,.125,.032,sea)
     coupling(-1.784,1.193,.273,.064,warm,'y')
+    coupling(wx,1.744,.273,.066,warm,'y')
+    // The recovery hoses rest on a stand behind the receiver during exchange.
+    box(cx,.04,-.979,.69,.078,.319,navy)
+    Y(cx,.98,-.979,.043,1.89,graphite)
+    Z(cx,1.903,-.689,.046,.638,steel)
+    coupling(cx,1.743,-.38,.068,warm,'y')
     // Clean rinse water is supplied by a cyan hose from outside the pod.
     // It lies on the aisle floor, well clear of both amber recovery lines.
     const waterBlue=0x009ddc, fx=tx+.342, h=1.792
@@ -296,7 +278,7 @@ export function skid(s) {
     const inlet=pipe([[26,hy,hz],fresh,[.38,hy,hz],
       [fx,h,hz],[fx,h,.212]],.067,waterBlue,.74,.88,.425)
     inlet.userData.ignoreFit=true
-    timed(inlet,t=>(t>=4&&t<5.6)||(t>=8&&t<9.8),0x1b98d7)
+    timed(inlet,t=>t>=1.4&&t<10.4,0x1b98d7)
     coupling(hx,hy,hz,.068,waterBlue)
     Z(fx,h,.183,.098,.187,graphite,28)
     Z(fx,h,.271,.105,.037,steel,28)
@@ -375,7 +357,7 @@ export function skid(s) {
   }
 
   // Metering head, chemical reservoir and flexible injection tube.
-  if(!fill){
+  if(!fill&&!rinse){
     const dx=-1.297,dz=.587
     Y(dx,.304,dz,.183,.1,navy)
     Y(dx,.553,dz,.162,.417,pearl)
@@ -397,24 +379,39 @@ export function skid(s) {
       pipe([dose,[mixX,1.635,mixZ],[mixX,1.602,mixZ]],.027,brass,.048)
       Y(mixX,1.604,mixZ,.034,.041,steel,12)
       const drops=[0,1,2].map(()=>dome(mixX,1.56,mixZ,.02,.027,gold))
-      const title=rinse?'PASSIVANT':cleaning?'CLEANER':'FEED'
+      const title=passivating?'PASSIVANT':cleaning?'CLEANER':'FEED'
+      // The passivant makes a distinct, short amber stream. A widening
+      // plume marks the entry point as the reservoir changes colour.
+      const plume=[]
+      if(passivating){
+        for(let i=0;i<17;i++)plume.push(dome(0,0,0,.028,.009,i%2?0xffc43f:0xffe599))
+      }
       box(dx,.923,.707,.379,.112,.021,ink)
       label(title,dx,.923,.719,.369,.105,'#ffd267','#172e39')
       const flash=ring(dose[0],dose[1],dose[2]+.046,.076,.019,gold,'z')
       moving.add(flash)
       ticks.push(t=>{
         const active=dosing(t)
-        const fraction=rinse?pulse((t-9.8)/2.2):cleaning?pulse(t/3):0
+        const fraction=passivating?pulse(t/3.5):cleaning?pulse(t/3):0
         lamp.material.color.set(active?gold:sea)
         feed.scale.y=.273-.196*fraction; feed.position.y=.361+feed.scale.y/2
-        flash.visible=active
+        flash.visible=active&&!passivating
         flash.scale.setScalar(.076*(1+.38*(.5+.5*sin(t*9))))
         drops.forEach((m,i)=>{
           m.visible=active
           const f=(t*2.9+i/3)%1
-          m.position.y=1.59-.083*f*f
-          m.position.x=mixX+.018*sin(t*15+i)
+          m.position.y=1.59-(passivating?.357-.125*fraction:.083)*f*f
+          m.position.x=mixX+.012*sin(t*15+i)
         })
+        for(let i=0;i<plume.length;i++){
+          const m=plume[i],u=(t*.93+i/plume.length)%1
+          m.visible=t<4.4
+          if(!m.visible)continue
+          const a=i*2.41+3.4*u,r=.028+.27*u
+          m.position.set(mixX+sin(a)*r,1.234+.125*fraction,mixZ-.162*u+cos(a)*.49*r)
+          const k=(1-u)*pulse(t*3)*(1-pulse((t-3.38)/1.02))
+          m.scale.set(.039*k,.013*k,.047*k)
+        }
       })
     }
   }
@@ -432,7 +429,7 @@ export function skid(s) {
   // and the timed pipe runs remain independent.
   const batches=new Map()
   for(const m of group.children){
-    if(moving.has(m)||!m.geometry.index||m.material.map||m.geometry.type==='SphereGeometry'||m.material.side===T.DoubleSide)continue
+    if(!m.isMesh||moving.has(m)||!m.geometry.index||m.material.map||m.geometry.type==='SphereGeometry'||m.material.side===T.DoubleSide)continue
     if(!batches.has(m.material))batches.set(m.material,[])
     batches.get(m.material).push(m)
   }

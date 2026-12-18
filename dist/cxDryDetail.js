@@ -1,3 +1,4 @@
+import {chevronGeometry} from './cxArrows.js'
 import * as T from './three.js'
 
 // A longitudinal cutaway after bulk draining. Moisture and gas streaks are
@@ -141,20 +142,14 @@ export function dryDetail(s){
 
  // Gas flow is represented with open space between the arrows, leaving the
  // receding pool and the exposed metal visible behind it.
- const shape=new T.Shape()
- shape.moveTo(-.323,-.045)
- for(const [x,y] of [[.002,-.045],[-.016,-.145],[.213,0],[-.016,.145],[.002,.045],[-.323,.045]])shape.lineTo(x,y)
- const arrow=new T.ShapeGeometry(shape)
+ const arrow=chevronGeometry(.15)
  const cyan=new T.MeshBasicMaterial({color:0x00b6c9,side:T.DoubleSide})
- const outline=new T.MeshBasicMaterial({color:0x086582,side:T.DoubleSide})
  const flow=t=>smooth((t-2)/.46)*(1-smooth((t-7.37)/.63))
  for(let i=0;i<5;i++){
   const node=new T.Group()
   node.rotation.x=-.59
   group.add(node)
-  put(arrow,outline,[0,0,0],node).scale.set(1.21,1.33,1)
-  put(arrow,white,[0,0,.012],node).scale.set(1.12,1.19,1)
-  put(arrow,cyan,[0,0,.024],node)
+  put(arrow,white,[0,0,.012],node)
   ticks.push(t=>{
    const u=(t*.28+i/5)%1,k=flow(t)*Math.min(1,u*16,(1-u)*16)
    node.visible=k>.001

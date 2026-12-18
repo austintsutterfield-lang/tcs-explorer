@@ -1,3 +1,4 @@
+import {chevronGeometry} from './cxArrows.js'
 import * as T from './three.js'
 
 // The highlighted oxide and contamination are deliberately enlarged. This is
@@ -159,13 +160,10 @@ export function surface(s){
        wave.material.opacity=.57*Math.min(1,f*14,(1-f)*14)
        wave.visible=f>0&&f<1
      })
-     const arrow=new T.Shape()
-     arrow.moveTo(-.15,-.037);arrow.lineTo(.026,-.037);arrow.lineTo(.01,-.098);arrow.lineTo(.17,0)
-     arrow.lineTo(.01,.098);arrow.lineTo(.026,.037);arrow.lineTo(-.15,.037)
-     const geo=new T.ShapeGeometry(arrow)
-     const ink=new T.MeshBasicMaterial({color:0x0b7294,side:T.DoubleSide})
+     const geo=chevronGeometry(.111)
+     const ink=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide})
      for(let i=0;i<(s.compare?3:5);i++){
-       const m=add(geo,ink,[0,-.19,-.48],node)
+       const m=add(geo,ink,[0,.015,-.48],node)
        m.rotation.x=-.49
        animate.push(t=>{
          const f=(t*.26+i/(s.compare?3:5))%1

@@ -1,3 +1,4 @@
+import {chevronGeometry} from './cxArrows.js'
 import * as T from './three.js'
 
 // The particles and pleats are enlarged to keep the two views legible.
@@ -17,12 +18,6 @@ function particles(){
  const shaving=new T.TubeGeometry(new T.CatmullRomCurve3(curl),22,.223,6)
  const pigments=[0x233342,0xb55215,0xf69016,0x583527,0x142b3c,0x6e3514,0xe57406]
  return i=>[i%8===0?shaving:i%3===0?flake:chip,pigments[i%pigments.length]]
-}
-function marker(){
- const shape=new T.Shape()
- shape.moveTo(-.16,-.042)
- for(const [x,y] of [[.018,-.042],[.006,-.127],[.197,0],[.006,.127],[.018,.042],[-.16,.042]])shape.lineTo(x,y)
- return new T.ShapeGeometry(shape)
 }
 function scene(){
  const group=new T.Group(),anim=[],palette=new Map()
@@ -95,20 +90,18 @@ export function headerDebris(s){
  plane.rotation.x=start
  const blue=new T.MeshBasicMaterial({color:0x126f9b,side:T.DoubleSide})
  const snow=new T.MeshBasicMaterial({color:0xf2ffff,side:T.DoubleSide})
- const arrow=marker()
+ const arrow=chevronGeometry(.12)
  let seed=16461
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  const a=-h+.12,b=h-.12,n=6
   for(let i=0;i<n;i++){
-   const outline=put(arrow,blue),mark=put(arrow,snow)
-   for(const m of [outline,mark])m.rotation.x=-.417
+   const mark=put(arrow,snow)
+   mark.rotation.x=-.417
    anim.push(t=>{
     const f=(t*.37+i/n)%1,x=a+(b-a)*f
     const k=Math.min(1,(b-a)*f*4,(b-a)*(1-f)*4)
-    outline.position.set(x,.32,-.201)
-    mark.position.set(x-.009,.331,.026-.201)
-    outline.scale.setScalar(k*1.21)
-    mark.scale.setScalar(k*.88)
+    mark.position.set(x,.331,-.175)
+    mark.scale.setScalar(k)
    })
   }
  const ripple=new T.SphereGeometry(1,7,4)
@@ -274,22 +267,27 @@ export function filterDebris(s){
  // A dark accent at the bore rims retains the open pipe profile from an angle.
  for(const [x,y,r] of [[1.055,1.089,.067],[-1.05,1.59,.057]])
   put(new T.TorusGeometry(r,.005,8,30),navy,[x,y,0]).rotation.y=pi*.5
- const arrow=marker(),outline=new T.MeshBasicMaterial({color:0x00618e,side:T.DoubleSide})
+ const arrow=chevronGeometry(.11)
  const face=new T.MeshBasicMaterial({color:0xf5ffff,side:T.DoubleSide})
- function arrows(path,n,z,rate,scale){
+ function arrows(path,n,rate,scale){
   for(let i=0;i<n;i++){
-   const a=put(arrow,outline),b=put(arrow,face)
+   const mark=put(arrow,face)
    anim.push(t=>{
     const u=(i/n+rate*t)%1, p=path.getPointAt(u),d=path.getTangentAt(u)
     const k=scale*Math.min(1,u*n*3,(1-u)*n*3)
-    a.position.set(p.x,p.y,z);b.position.set(p.x-.001,p.y+.001,z+.005)
-    a.rotation.z=b.rotation.z=Math.atan2(d.y,d.x)
-    a.scale.setScalar(k*1.19);b.scale.setScalar(k)
+    // The core is wider than the outlet tube. Keep markers just above
+    // the local water surface so each coupling masks the passing flow.
+    const outlet=ease((-p.x-.065)/.095)
+    const z=path===incoming?.028:.1-.051*outlet
+    const shift=path===incoming?z:z*outlet
+    mark.position.set(p.x+view[0]*shift,p.y+view[1]*shift,z)
+    mark.rotation.z=Math.atan2(d.y,d.x)
+    mark.scale.setScalar(k)
    })
   }
  }
- arrows(incoming,3,.054,.59,.223)
- arrows(clean,9,.098,.226,.245)
+ arrows(incoming,3,.59,.25)
+ arrows(clean,9,.226,.241)
  const piece=particles()
  let seed=72433
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}

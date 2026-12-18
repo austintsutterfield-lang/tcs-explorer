@@ -10,7 +10,7 @@ const helmet=0x0961ce,navy=0x1f384f, dark=0x102232, trim=0x38566a, rubber=0x1923
   silver=0x9cb2c1, white=0xe0ebf1, steel=0xbacbd4, graphite=0x4c6574, gold=0xbf8d43,
   skin=0xb67651, shadow=0x875036, hair=0x412d24, vest=0xd7e845, tape=0xe8ecdc,
   blue=0x247eae, hot=0xd16a41, cyan=0x008880, teal=0x1eb39e, glove=0x165463, orange=0xf49023
-function studio(){
+export function studio(){
   const group=new T.Group(),mats=new Map(),geos=new Map()
   const cache=(k,make)=>{if(!geos.has(k))geos.set(k,make());return geos.get(k)}
   function material(c){
@@ -83,12 +83,13 @@ function studio(){
   return {group,add,sub,rod,box,drum,axle,tube,oval,loft,art,sign}
 }
 
-function technician(ctx,base){
+export function technician(ctx,base,walking=false){
   const {group,sub,box,rod,drum,axle,tube,loft,oval}=ctx
   const worker=sub(group,...base)
   const hip=sub(worker)
-  // Feet remain planted in a staggered stance.
-  for(const i of [-1,1]){
+  // Fixed stance for stationary operators. The walking operator has
+  // animated legs fitted to the pallet jack's travel.
+  if(!walking)for(const i of [-1,1]){
     const leg=sub(hip,i*.075,0,i*.133)
     leg.rotation.y=-i*.105
     box(leg,.048,.031,0,.304,.054,.123,rubber,.022)
@@ -152,9 +153,12 @@ function technician(ctx,base){
     axle(head,-.012,.097,.113*i,.028,.012,navy)
 
   }
-  // Ridged hard hat, brim and headband.
+  // The shell terminates at the brim. A full ellipsoid would wrap blue
+  // plastic below the brim across the face and the back of the head.
   oval(head,-.005,.17,0,.142,.028,.127,dark)
-  oval(head,-.006,.177,0,.147,.128,.13,helmet)
+  loft(head,[[.17,.147,.13,-.006],[.182,.147,.13,-.006],[.209,.142,.126,-.006],
+    [.24,.131,.116,-.006],[.265,.112,.099,-.006],[.284,.086,.076,-.006],
+    [.297,.058,.051,-.006],[.304,.028,.024,-.006],[.305,0,0,-.006]],helmet,32)
   oval(head,.026,.169,0,.185,.013,.147,helmet)
   oval(head,.002,.25,0,.123,.063,.042,helmet)
   for(const i of [-1,1]){
@@ -201,7 +205,7 @@ function technician(ctx,base){
   }
 }
 
-function hand(ctx,parent,x,y,z,sign){
+export function hand(ctx,parent,x,y,z,sign){
   const {sub,box,oval}=ctx
   const g=sub(parent,x,y,z)
   oval(g,-.034,.01,0,.058,.046,.053,glove)
@@ -281,13 +285,16 @@ export function hydroTech(s){
   const piston=drum(group,.251,.947,.146,.028,1,silver)
   const brace=V(-.249,1.071,-.18),wrist=V(),pivotV=V(...pivot)
   function update(t){
-    const u=Math.min(3,t)
-    const swing=.39+.27*Math.cos(u*pi*3)
+    // Four complete lever strokes return to the same resting pose.
+    // Clamping the local clock parks the other operator and piston.
+    const u=Math.max(0,Math.min(3,t))
+    const lift=.5-.5*Math.cos(u*8*pi/3)
+    const swing=.12+.54*lift
     lever.rotation.z=-swing
     const top=.911+.156*Math.tan(swing)
     piston.position.y=(top+.9)/2;piston.scale.y=top-.9
     wrist.set(-.608*Math.cos(swing)-.053,.608*Math.sin(swing)+.028,.01).add(pivotV)
-    pose(brace,wrist,.248+.06*Math.cos(u*pi*3)-.044*smooth(t-3))
+    pose(brace,wrist,.188+.12*lift-.044*smooth(t-3)*(1-smooth(t-11)))
     needle.rotation.z=-angle(Math.max(0,Math.min(1,(s.pressure?.(t)??0)*(psi?s.target/full:1))))
   }
   update(0)
