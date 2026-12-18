@@ -4,7 +4,7 @@
 
 On a phone, use **Overview** and **Verify** below the model, or open **Tie-in risks** where available. Expand the model to use the full screen. Pinch to zoom and drag to rotate. Tap the same control to return to the walkthrough.
 
-Open the standalone [training file](downloads/TCS-Commissioning.html) in a browser after downloading it, or serve the source from `dist/`. Select **Commissioning path** to browse all 16 stages. Choose **Equipment** to inspect the interactive TCS model, then **Explore commissioning** to return to the same stage.
+Open the standalone [training file](downloads/TCS-Commissioning.html) in a browser after downloading it, or serve the source from `dist/`. Use **TCS** and **Commissioning** to switch views without losing your place. In the walkthrough, select **Commissioning** or **All stages** to browse the 16 stages grouped by phase.
 
 The 16-stage walkthrough follows one two-CDU pod from factory testing through load bank testing. The 3D demonstrations loop automatically. Pause or resume with the playback control. With reduced motion enabled, select **Play animation** to start. Drag to orbit, choose a component below the model to zoom in, or toggle the optional numbered markers. The phase strip and **All stages** menu jump to individual stages.
 

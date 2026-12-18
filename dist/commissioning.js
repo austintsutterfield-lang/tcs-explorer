@@ -7,6 +7,11 @@ import {makeView} from './cxView.js'
 import {defaults,solve,testTrace,hydroWindow,hydroRamp,hydroHoldEnd,hydroLeakStart,finalHydroTime} from './cxMath.js'
 
 const glyph={
+ gauge:'M3 18a10 10 0 1 1 18 0M5 12H3m18 0h-2M12 5V3m-5 5L5.5 6.5M12 14l5-6M9.8 15a2.2 2.2 0 1 0 4.4 0 2.2 2.2 0 1 0-4.4 0M6 21h12',
+ drop:'M12 2C10 5.5 4.8 10 4.8 14.5a7.2 7.2 0 0 0 14.4 0C19.2 10 14 5.5 12 2ZM8.4 14.4q0 3.1 3.2 3.7',
+ flask:'M8 3h8m-6 0v6l-6.3 9.4A1.7 1.7 0 0 0 5.2 21h13.6a1.7 1.7 0 0 0 1.5-2.6L14 9V3M7 14h10',
+ verified:'M12 2 4 5v6c0 5.8 4.4 9 8 11 3.6-2 8-5.2 8-11V5ZM8.5 11.7l2.4 2.5 4.9-5.1',
+ power:'M12 2v9M6.7 5.3a9 9 0 1 0 10.6 0',
  expand:'M4 10V4h6m4 0h6v6m0 4v6h-6M4 14v6h6M4 4l6 6m4 4 6 6',
  shrink:'M10 4v6H4m10 10v-6h6M4 4l6 6m4 4 6 6',
  insight:'M8.5 16c0-3.4-3.5-3.6-3.5-8a7 7 0 0 1 14 0c0 4.4-3.5 4.6-3.5 8zM9.5 19h5M11 22h2M10 9l2 2 2-2M12 11v5',
@@ -25,7 +30,6 @@ const glyph={
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${glyph[k]}"/></svg>`
 const action=(id,inside,cls='',attrs='')=>`<button type="button" data-cx="${id}" class="${cls}" ${attrs}>${inside}</button>`
 const tool=(id,k,title)=>action(id,icon(k),'tool',`title="${title}" aria-label="${title}"`)
-const pad=n=>String(n).padStart(2,'0')
 const expand=(title,body,open=false)=>`<details ${open?'open':''}><summary>${title}${icon('down')}</summary><div>${body}</div></details>`
 const choice=(id,values,value)=>`<div class="cxChoice">${values.map(([key,title])=>action(id+'-'+key,title,'','aria-pressed="'+(value===key)+'"')).join('')}</div>`
 // Keep the visible page number independent of the 3D scene used to render it.
@@ -36,7 +40,17 @@ function fresh(page){
 }
 // Labels show the five work phases. Each section contains a direct
 // navigation target for every demonstration in that phase.
-const phases=[['Pressure tests',1,3],['Cleaning',4,9],['Fill & sample',10,12],['Verification',13,14],['Startup & load',15,16]]
+const phases=[['Pressure tests',1,3,'gauge'],['Cleaning',4,9,'drop'],['Fill & sample',10,12,'flask'],['Verification',13,14,'verified'],['Startup & load',15,16,'power']]
+function stageGroups(page){
+ return phases.map(([name,first,last,symbol])=>{
+  const links=stages.slice(first-1,last).map((s,i)=>{
+   const here=first+i===page
+   const note=s.step===15?'<small>If delayed</small>':''
+   return action('go-'+(first+i),s.title+note+icon('arrow'),'cxStageLink'+(here?' selected':''),here?'aria-current="step"':'')
+  }).join('')
+  return `<div class="cxStageGroup" role="group" aria-labelledby="phase-${first}"><h3 id="phase-${first}">${icon(symbol)}${name}</h3><div>${links}</div></div>`
+ }).join('')
+}
 const sequence=phases.map(([name,first,last])=>{
  const segment=stages.slice(first-1,last).map(({title},i)=>action('go-'+(first+i),'<i></i>','cxStop',`aria-label="Stage ${first+i} · ${title}" title="${title}"`)).join('')
  return `<div class="cxSection" data-start="${first}" data-end="${last}"><span>${name}</span><div>${segment}</div></div>`
@@ -49,7 +63,7 @@ export function commissioning(resizeEquipment){
  let checking=false,expanded=false
  root.innerHTML=`<div class="cxTop">
  <div class="cxBrand"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="#123b51" stroke="none" d="M18 1 33 9.5V26L18 35 3 26V9.5Z"/><path stroke="#68e4d3" stroke-width="3" d="m10 14 8-4.5 8 4.5-8 4.5-8-4.5Zm0 6 8 4.5 8-4.5"/></svg>TCS Explorer</div>
- <div class="cxModes">${action('equipment','Equipment')}${action('guide','Commissioning path'+icon('down'),'isActive','aria-haspopup="dialog"')}</div>
+ <div class="cxModes" role="group" aria-label="Explorer view">${action('equipment','TCS','','aria-pressed="false"')}${action('guide','Commissioning'+icon('down'),'isActive','aria-pressed="true" aria-haspopup="dialog"')}</div>
  <div class="cxSettings">${action('refs',icon('refs')+'<span>References</span>','','aria-label="References"')}</div></div>
  <div class="cxWork">
  <div class="cxScene"><div class="cxFullTitle"></div><div class="cxHead"></div>
@@ -305,7 +319,8 @@ export function commissioning(resizeEquipment){
  function modal(kind){
   const title={stages:'All stages',refs:'References and limits'}[kind]
   let content=''
-  if(kind==='stages')content=stages.map((s,i)=>action('go-'+(i+1),`<span>${pad(i+1)}</span>${s.title}${s.step===15?' · If delayed':''}${icon('arrow')}`,'cxStageLink '+(state.page===i+1?'selected':''))).join('')
+  dialog.classList.toggle('cxStages',kind==='stages')
+  if(kind==='stages')content=stageGroups(state.page)
   if(kind==='refs')content=`<p>This walkthrough illustrates one project sequence. It cannot authorize a pressure test, chemical treatment or equipment startup.</p>
    <p>The inspection and test plan defines factory acceptance. Have the design authority confirm the governing code, edition, jurisdiction, test boundaries and OEM limits. The ASME references describe different scopes.</p>`+
    references.map(({title,body,url})=>`<a href="${url}" target="_blank" rel="noopener noreferrer"><b>${title} ↗</b>${body}</a>`).join('')+
@@ -314,8 +329,8 @@ export function commissioning(resizeEquipment){
   dialog.showModal()
   if(kind==='stages'){
    const current=q('.cxStageLink.selected')
-   current.setAttribute('aria-current','step')
-   current.scrollIntoView({block:phone.matches?'center':'nearest'})
+   current.focus({preventScroll:true})
+   current.scrollIntoView({block:'center'})
   }
  }
  function go(n){
@@ -325,14 +340,25 @@ export function commissioning(resizeEquipment){
   read.scrollTop=0;show()
   if(!expanded)read.querySelector('h1').focus({preventScroll:true})
  }
+ const modes=q('.cxModes'),settings=q('.cxSettings')
+ const tcs=btn('equipment'),guide=btn('guide')
  function changeMode(training){
+  if(training)settings.before(modes)
+  else resume.append(modes)
+  tcs.classList.toggle('isActive',!training)
+  guide.classList.toggle('isActive',training)
+  tcs.setAttribute('aria-pressed',String(!training))
+  guide.setAttribute('aria-pressed',String(training))
+  if(training)guide.setAttribute('aria-haspopup','dialog')
+  else guide.removeAttribute('aria-haspopup')
   document.body.classList.toggle('training',training)
   main.inert=training;root.hidden=!training;resume.hidden=training
   view.setActive(training)
-  if(training)btn('equipment').focus()
-  else{resizeEquipment();document.getElementById('stage').focus()}
+  if(!training)resizeEquipment()
+  const activeMode=training?guide:tcs
+  activeMode.focus({preventScroll:true})
  }
- resume.onclick=()=>changeMode(true)
+ resume.onclick=e=>{if(guide.contains(e.target))changeMode(true)}
  function back(){
   checking=false;state.impact=false;state.fault=beforeImpact
   read.scrollTop=0;show()

@@ -7,6 +7,7 @@ const pins=document.getElementById('pins')
 const touchView=matchMedia('(max-width:960px), (any-pointer:coarse)')
 const controls=document.getElementById('controls')
 const back=document.getElementById('back')
+const viewSwitch=document.getElementById('cxResume')
 const cache=new Map()
 const eye=new Vector3(),screen=new Vector3()
 let current=[],mode=''
@@ -234,6 +235,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
  // Give the selected part priority when markers are close together.
  const priority=touch&&active?list.find(pin=>pin.id===active):null
  const corner=back.hidden?null:back.getBoundingClientRect()
+ const toggle=viewSwitch.hidden?null:viewSwitch.getBoundingClientRect()
  const order=priority?[priority,...list.filter(pin=>pin!==priority)]:list
  for(const pin of order){
    screen.copy(pin.p).project(camera)
@@ -247,6 +249,7 @@ function paint(scope,list,camera,w,h,y0,right,top,bottom,active,surface,away,blo
      const dx=ox*d,dy=oy*d,x=sx+dx,y=sy+dy
      if(x<13||x>right-13||y<top+13||y>bottom-13)return 0
      if(corner&&x<corner.right+15&&y<corner.bottom+15)return 0
+     if(toggle&&x>toggle.left-16&&x<toggle.right+16&&y<toggle.bottom+16)return 0
      if(seen.some(other=>(other.x-x)**2+(other.y-y)**2<(pin.choices&&other.adaptive?29:gap)**2))return 0
      if(blocked&&blocked(pin.id,x,y))return 0
      // Use the outside of the cluster first. A marker next to the

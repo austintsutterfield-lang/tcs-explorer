@@ -43,7 +43,7 @@ let W,H,dpr,view,animation,dirty=true,quick=false,idle,hover='',chosen='',playin
 const direction=v=>V(Math.sin(v.yaw)*Math.cos(v.el),Math.sin(v.el),Math.cos(v.yaw)*Math.cos(v.el))
 const right=v=>V(Math.cos(v.yaw),0,-Math.sin(v.yaw))
 const up=v=>direction(v).cross(right(v))
-let extents
+let extents,homeTop=0
 function homeView(orbit=null){
  const tall=H/W>1.25
  const base=orbit?{yaw:orbit.yaw,el:orbit.el}:{yaw:tall?-1.19:-.572,el:tall?.83:.316}
@@ -64,8 +64,11 @@ function homeView(orbit=null){
  }
  const target=V(0,1.95,0)
  target.addScaledVector(R,(lx+hx)*.5-target.dot(R));target.addScaledVector(U,(ly+hy)*.5-target.dot(U))
- const size=Math.min((W*(tall?.959:.91))/(hx-lx), (H-67)*.911/(hy-ly))
- return {...base,target,scale:size,cx:W/2,cy:(H-53)*.5}
+ // Keep full-size views wherever the pod already clears the view switch.
+ const room=Math.max(84,H-72-homeTop)
+ const size=Math.min((W*(tall?.959:.91))/(hx-lx),Math.min((H-67)*.911,room)/(hy-ly))
+ const cy=Math.max((H-53)*.5,homeTop+(hy-ly)*size*.5)
+ return {...base,target,scale:size,cx:W/2,cy}
 }
 function detailView(id){
  let p=parts[id]
@@ -192,6 +195,8 @@ function render(dt){
 }
 function resize(){
  const before=W
+ const switchBox=$('cxResume').getBoundingClientRect()
+ if(switchBox.height)homeTop=switchBox.bottom+15
  autoFit=!chosen;W=stage.clientWidth;H=stage.clientHeight;dpr=Math.min(2,window.devicePixelRatio||1)
  minScale=homeView().scale*.50
  if(draw.gpu)flow.hidden=true
